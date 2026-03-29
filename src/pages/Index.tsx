@@ -4,7 +4,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { Tv2 } from 'lucide-react';
 import Header from '@/components/Header';
 import ChannelSlider from '@/components/ChannelSlider';
-import BottomNav from '@/components/BottomNav';
 
 interface Channel {
   id: string;
@@ -149,9 +148,6 @@ export default function Index() {
           </div>
         )}
       </div>
-
-      <BottomNav />
     </div>
   );
 }
-

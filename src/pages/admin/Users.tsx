@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/AdminLayout';
-import { Users, Calendar, CheckCircle, XCircle, Crown, Phone, Search, Plus } from 'lucide-react';
+import { Users, Calendar, CheckCircle, XCircle, Crown, Phone, Search, Plus, Trash2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 interface Profile {
   id: string; user_id: string; display_name: string | null;
@@ -25,7 +26,9 @@ export default function AdminUsers() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Profile | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [approvePlan, setApprovePlan] = useState('month');
+  const { toast } = useToast();
 
   useEffect(() => { fetchAll(); }, []);
 
@@ -62,6 +65,41 @@ export default function AdminUsers() {
     await supabase.from('profiles').update({ plan: approvePlan, is_active: true }).eq('user_id', p.user_id);
     await fetchAll();
     setApproving(null);
+  };
+  
+  const deleteUser = async (p: Profile) => {
+    if (!window.confirm(`JE, UNA UHAKIKA? Mtumiaji huyu na data zake zote (mawasiliano, vifurushi, historia) vitafutwa kabisa na hatua hii haiwezi kutenguliwa.`)) {
+      return;
+    }
+    
+    setDeleting(p.user_id);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-actions?action=delete-user', {
+        method: 'POST',
+        headers: {
+          'x-admin-secret': 'Revon2026'
+        },
+        body: { userId: p.user_id }
+      });
+      
+      if (error) throw error;
+      
+      toast({
+        title: 'Mtumiaji Amefutwa',
+        description: 'Mtumiaji na data zake zote zimeondolewa kwenye mfumo.',
+        className: 'bg-green-500 text-white font-bold'
+      });
+      
+      fetchAll();
+    } catch (err: any) {
+      toast({
+        title: 'Hitilafu',
+        description: err.message || 'Mtumiaji hakuweza kufutwa.',
+        variant: 'destructive'
+      });
+    } finally {
+      setDeleting(null);
+    }
   };
 
   const getUserSubs = (userId: string) => subscriptions.filter((s) => s.user_id === userId);
@@ -214,6 +252,19 @@ export default function AdminUsers() {
                         ))}
                       </div>
                     )}
+                    
+                    {/* Danger Zone */}
+                    <div className="pt-3 border-t border-destructive/20 mt-4">
+                      <p className="text-[10px] font-black text-destructive uppercase tracking-widest mb-2">Danger Zone — Kitendo Kisichoweza Kutenguliwa</p>
+                      <button
+                        onClick={() => deleteUser(p)}
+                        disabled={deleting === p.user_id}
+                        className="flex items-center gap-2 w-full justify-center bg-destructive/10 text-destructive border border-destructive/20 text-xs font-black px-4 py-2.5 rounded-xl hover:bg-destructive hover:text-white transition-all disabled:opacity-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        {deleting === p.user_id ? 'Inafuta...' : 'FUTA MTUMIAJI KABISA'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

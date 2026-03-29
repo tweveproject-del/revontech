@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, ChevronRight, CreditCard,
+  LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, ChevronRight, CreditCard, Settings,
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -37,6 +37,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { to: '/admin/token', label: 'Token', icon: Key },
     { to: '/admin/users', label: 'Watumiaji', icon: Users },
     { to: '/admin/notifications', label: 'Arifa', icon: Bell },
+    { to: '/admin/settings', label: 'Settings', icon: Settings },
   ];
 
   return (

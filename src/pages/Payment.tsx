@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import Header from '@/components/Header';
-import BottomNav from '@/components/BottomNav';
 import { Check, Zap, Crown, Calendar, Clock, Loader2, Phone, Star, Lock } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -98,25 +97,23 @@ export default function Payment() {
     const { data: { session } } = await supabase.auth.getSession();
 
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fastlipa-payment?action=create`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session?.access_token || ''}`,
-          },
-          body: JSON.stringify({
-            phone: phone.trim(),
-            amount: selectedPlan.amount,
-            plan: selectedPlan.plan_key,
-            duration_days: selectedPlan.duration_days,
-            buyer_name: profile?.display_name || 'Customer',
-          }),
+      const { data, error } = await supabase.functions.invoke('fastlipa-payment?action=create', {
+        method: 'POST',
+        body: {
+          phone: phone.trim(),
+          amount: selectedPlan.amount,
+          plan: selectedPlan.plan_key,
+          duration_days: selectedPlan.duration_days,
+          buyer_name: profile?.display_name || 'Customer',
         }
-      );
-      const data = await res.json();
-      if (data.success) {
+      });
+        
+      if (error) {
+        setError(error.message || 'Payment error. Please try again.');
+        setLoading(false);
+        return;
+      }
+      if (data && data.success) {
         setOrderId(data.order_id);
         setStep('waiting');
         startPolling(data.order_id, session?.access_token || '');
@@ -135,17 +132,18 @@ export default function Payment() {
     const interval = setInterval(async () => {
       attempts++;
       try {
-        const res = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fastlipa-payment?action=status&order_id=${oid}`,
-          { headers: { 'Authorization': `Bearer ${token}` } }
-        );
-        const data = await res.json();
-        if (data.payment_status === 'COMPLETED') {
+        const { data, error } = await supabase.functions.invoke(`fastlipa-payment?action=status&order_id=${oid}`, {
+          method: 'GET'
+        });
+        
+        if (error) throw new Error(error.message);
+
+        if (data && data.payment_status === 'COMPLETED') {
           clearInterval(interval);
           setPolling(false);
           await refreshProfile();
           setStep('success');
-        } else if (data.payment_status === 'FAILED') {
+        } else if (data && data.payment_status === 'FAILED') {
           clearInterval(interval);
           setPolling(false);
           setStep('failed');
@@ -177,7 +175,6 @@ export default function Payment() {
           WATCH CHANNELS
         </button>
       </div>
-      <BottomNav />
     </div>
   );
 
@@ -195,7 +192,6 @@ export default function Payment() {
           TRY AGAIN
         </button>
       </div>
-      <BottomNav />
     </div>
   );
 
@@ -269,7 +265,6 @@ export default function Payment() {
           }
         `}</style>
       </div>
-      <BottomNav />
     </div>
   );
 
@@ -312,7 +307,6 @@ export default function Payment() {
           <p className="text-center text-xs text-muted-foreground mt-3">🔒 Malipo salama kupitia REVONTECH TV</p>
         </div>
       </div>
-      <BottomNav />
     </div>
   );
 
@@ -389,7 +383,6 @@ export default function Payment() {
           Pay via M-Pesa · Tigo Pesa · Airtel Money
         </p>
       </div>
-      <BottomNav />
     </div>
   );
 }

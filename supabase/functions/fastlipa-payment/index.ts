@@ -17,13 +17,18 @@ serve(async (req) => {
   const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-  // Get authenticated user
+  // Get authenticated user (optional for status/create depending on logic)
   const authHeader = req.headers.get('Authorization') || '';
   let userId: string | null = null;
   if (authHeader.startsWith('Bearer ')) {
     const token = authHeader.replace('Bearer ', '');
-    const { data: { user } } = await supabase.auth.getUser(token);
-    userId = user?.id ?? null;
+    try {
+      const { data: { user } } = await supabase.auth.getUser(token);
+      userId = user?.id ?? null;
+      console.log('Extracted userId from token:', userId);
+    } catch {
+      console.log('Could not get user from token');
+    }
   }
 
   const url = new URL(req.url);
@@ -41,7 +46,7 @@ serve(async (req) => {
         });
       }
 
-      // Format phone → 255XXXXXXXXX (handle all formats: +255, 255, 07, 7)
+      // Format phone → 255XXXXXXXXX
       let ph = phone.trim().replace(/\D/g, '');
       if (ph.startsWith('0')) ph = '255' + ph.slice(1);
       else if (!ph.startsWith('255')) ph = '255' + ph;
@@ -53,7 +58,6 @@ serve(async (req) => {
       };
 
       console.log('Sending Fast Lipa order:', JSON.stringify(payload));
-
       const res = await fetch(`${BASE_URL}/create-transaction`, {
         method: 'POST',
         headers: {
@@ -69,14 +73,9 @@ serve(async (req) => {
       let data: any = {};
       try { data = JSON.parse(responseText); } catch { /* ignore */ }
 
-      // Log full response for debugging
-      console.log('FastLipa parsed data:', JSON.stringify(data));
-
-      // Be flexible with field names: tranID, tranid, id, transaction_id
       const tranId = data.data?.tranID || data.data?.tranid || data.data?.id || data.data?.transaction_id 
         || data.tranID || data.tranid || data.id || data.transaction_id;
       
-      // Detect success: check status field OR successful HTTP + message containing "created"/"success"
       const isSuccess = res.ok && (
         data.status === true || 
         data.status === 'true' || 
@@ -87,14 +86,11 @@ serve(async (req) => {
 
       if (isSuccess) {
         const orderId = tranId || `fl_${Date.now()}`;
-
-        // Calculate expiry using duration_days from the plan
         const now = new Date();
         const expiresAt = new Date(now);
         const days = parseInt(duration_days) || 1;
         expiresAt.setDate(now.getDate() + days);
 
-        // Save subscription as pending
         if (userId) {
           const { error: subErr } = await supabase.from('subscriptions').insert({
             user_id: userId,
@@ -113,8 +109,7 @@ serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       } else {
-        const errorMsg = data.message || `Hitilafu: Mfumo usiojulikana`;
-        return new Response(JSON.stringify({ success: false, message: errorMsg }), {
+        return new Response(JSON.stringify({ success: false, message: data.message || `Hitilafu ya malipo` }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400
         });
       }
@@ -126,53 +121,65 @@ serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400
       });
 
+      console.log('Checking status for orderId:', orderId);
       const res = await fetch(`${BASE_URL}/status-transaction?tranid=${orderId}`, {
         method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${API_TOKEN}`,
-        }
+        headers: { 'Authorization': `Bearer ${API_TOKEN}` }
       });
 
       const responseText = await res.text();
-      console.log('FastLipa status response:', res.status, responseText);
+      console.log('FastLipa raw status response:', responseText);
 
       let data: any = {};
-      try { data = JSON.parse(responseText); } catch { /* ignore */ }
+      try { data = JSON.parse(responseText); } catch { console.error('JSON Parse failed'); }
 
-      // Fast Lipa returns { status: true, data: { payment_status: "COMPLETED" } }
-      if (res.ok && (data.status === true || data.status === 'true' || data.status === 1)) {
-        const rawStatus = data.data?.payment_status || 'PENDING';
-        let frontendStatus = 'PENDING';
-        if (rawStatus === 'COMPLETED') frontendStatus = 'COMPLETED';
-        else if (['CANCELLED', 'FAILED'].includes(rawStatus)) frontendStatus = 'FAILED';
-
-        // Activate subscription if completed
-        if (frontendStatus === 'COMPLETED' && userId) {
-          const { data: sub } = await supabase.from('subscriptions')
-            .select('*').eq('order_id', orderId).single();
-          if (sub && sub.status !== 'active') {
-            await supabase.from('subscriptions').update({ status: 'active' }).eq('order_id', orderId);
-            await supabase.from('profiles').update({ plan: sub.plan }).eq('user_id', sub.user_id);
-          }
-        }
-
-        return new Response(JSON.stringify({ success: true, payment_status: frontendStatus, raw_status: rawStatus }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        });
-      } else {
-        return new Response(JSON.stringify({ success: false, message: data.message || 'Imeshindwa kupata hali ya malipo' }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400
-        });
+      // We handle any HTTP response as long as we can parse some form of status
+      const rawStatus = String(
+        data.data?.payment_status || 
+        data.data?.status || 
+        data.payment_status || 
+        data.status || 
+        'PENDING'
+      ).toUpperCase();
+      
+      let frontendStatus = 'PENDING';
+      if (['COMPLETED', 'SUCCESS', 'SUCCESSFUL', 'PAID', 'DONE'].includes(rawStatus)) {
+        frontendStatus = 'COMPLETED';
+      } else if (['CANCELLED', 'FAILED', 'ERROR', 'REJECTED'].includes(rawStatus)) {
+        frontendStatus = 'FAILED';
       }
+
+      console.log('Status Mapping:', rawStatus, '->', frontendStatus);
+
+      // Activate if completed
+      if (frontendStatus === 'COMPLETED') {
+        const { data: sub, error: fetchErr } = await supabase.from('subscriptions')
+          .select('*').eq('order_id', orderId).single();
+        
+        if (sub && sub.status !== 'active') {
+          console.log('Activating plan for user:', sub.user_id);
+          await supabase.from('subscriptions').update({ status: 'active' }).eq('order_id', orderId);
+          await supabase.from('profiles').update({ plan: sub.plan }).eq('user_id', sub.user_id);
+          console.log('Plan activated!');
+        }
+      }
+
+      return new Response(JSON.stringify({ 
+        success: true, 
+        payment_status: frontendStatus, 
+        raw_status: rawStatus 
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
     }
 
-    return new Response(JSON.stringify({ success: false, message: 'Kitendo hakijulikani' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400
+    return new Response(JSON.stringify({ success: false, message: 'Action not found' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 404
     });
 
   } catch (err: any) {
-    console.error('Edge function error:', err);
-    return new Response(JSON.stringify({ success: false, message: err.message || 'Hitilafu ya seva' }), {
+    console.error('Edge function crash:', err);
+    return new Response(JSON.stringify({ success: false, message: err.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500
     });
   }

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import Header from '@/components/Header';
-import BottomNav from '@/components/BottomNav';
 import { Camera, Save, CreditCard, LogOut, Crown, Clock, CheckCircle, XCircle, RefreshCw } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -87,7 +86,6 @@ export default function Profile() {
           <Button onClick={() => navigate('/login')} className="bg-primary text-primary-foreground">Login</Button>
         </div>
       </div>
-      <BottomNav />
     </div>
   );
 
@@ -194,7 +192,6 @@ export default function Profile() {
           <LogOut className="w-4 h-4" /> Logout
         </button>
       </div>
-      <BottomNav />
     </div>
   );
 }
