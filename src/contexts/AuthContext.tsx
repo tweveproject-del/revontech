@@ -51,12 +51,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // Check if user is admin via hardcoded list OR 'admins' collection
-      const isAdminByEmail = email && ADMIN_EMAILS.includes(email);
+      const isAdminByEmail = !!(email && ADMIN_EMAILS.includes(email));
+      let isAdminByDB = false;
       
-      const adminRef = doc(db, 'admins', userId);
-      const adminSnap = await getDoc(adminRef);
+      try {
+        const adminRef = doc(db, 'admins', userId);
+        const adminSnap = await getDoc(adminRef);
+        isAdminByDB = adminSnap.exists();
+      } catch (adminErr) {
+        // Normal users will get a permissions error here because they can't read the admins collection.
+        // We can safely ignore this.
+      }
       
-      if (isAdminByEmail || adminSnap.exists()) {
+      if (isAdminByEmail || isAdminByDB) {
         setIsAdmin(true);
         sessionStorage.setItem('ch_admin', 'true');
       } else {
@@ -64,7 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionStorage.removeItem('ch_admin');
       }
     } catch (error) {
-      console.error("Error fetching profile/admin status:", error);
+      console.error("Error fetching profile:", error);
     }
   };
 

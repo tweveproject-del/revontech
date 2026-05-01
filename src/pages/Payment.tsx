@@ -186,8 +186,19 @@ export default function Payment() {
             
             if (payStatus === 'COMPLETED' || payStatus === 'SUCCESS') {
               clearInterval(pollInterval);
-              // Update Firestore status to active
-              await updateDoc(doc(db, 'subscriptions', subRef.id), { status: 'active' });
+              // Calculate expiration date
+              const now = new Date();
+              let expDate = new Date();
+              if (selectedPlan.plan_key === 'day') expDate.setDate(now.getDate() + 1);
+              else if (selectedPlan.plan_key === 'week') expDate.setDate(now.getDate() + 7);
+              else if (selectedPlan.plan_key === 'week2') expDate.setDate(now.getDate() + 14);
+              else if (selectedPlan.plan_key === 'month') expDate.setMonth(now.getMonth() + 1);
+
+              await updateDoc(doc(db, 'subscriptions', subRef.id), { 
+                status: 'active',
+                starts_at: now.toISOString(),
+                expires_at: expDate.toISOString()
+              });
             } else if (payStatus === 'CANCELLED' || payStatus === 'FAILED') {
               clearInterval(pollInterval);
               setStep('failed');
