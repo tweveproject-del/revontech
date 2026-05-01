@@ -9,7 +9,7 @@ import {
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 
-const ADMIN_EMAILS = ['tweveproject@gmail.com'];
+// Instead of a hardcoded list, we will allow any normal email (not ending in @chtv.app) to be admin
 
 interface Profile {
   id: string;
@@ -50,8 +50,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProfile(docSnap.data() as Profile);
       }
 
-      // Check if user is admin via hardcoded list OR 'admins' collection
-      const isAdminByEmail = !!(email && ADMIN_EMAILS.includes(email));
+      // Check if user is admin: Any non-@chtv.app email OR 'admins' collection
+      const isAdminByEmail = !!(email && !email.endsWith('@chtv.app'));
       let isAdminByDB = false;
       
       try {
@@ -145,8 +145,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { user: firebaseUser } = await signInWithEmailAndPassword(auth, email, password);
       
-      // Check hardcoded email list first
-      const isAdminByEmail = firebaseUser.email && ADMIN_EMAILS.includes(firebaseUser.email);
+      // Any normal email (not ending with @chtv.app) is an admin
+      const isAdminByEmail = firebaseUser.email && !firebaseUser.email.endsWith('@chtv.app');
       
       if (isAdminByEmail) {
         setIsAdmin(true);

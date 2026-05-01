@@ -6,7 +6,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'tweveproject@gmail.com'
+        (request.auth.token.email != null && !request.auth.token.email.matches('.*@chtv[.]app'))
       );
     }
 
