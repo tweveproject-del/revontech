@@ -134,7 +134,7 @@ export default function Payment() {
       if (settings.fastLipaToken) {
         try {
           const zeroPhone = cleaned.startsWith('255') ? '0' + cleaned.substring(3) : cleaned;
-          const res = await fetch('https://corsproxy.io/?https://api.fastlipa.com/api/create-transaction', {
+          const res = await fetch('/api/fastlipa/api/create-transaction', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -172,7 +172,7 @@ export default function Payment() {
 
         if (settings.fastLipaToken && tranID) {
           try {
-            const res = await fetch(`https://corsproxy.io/?https://api.fastlipa.com/api/status-transaction?tranid=${tranID}`, {
+            const res = await fetch(`/api/fastlipa/api/status-transaction?tranid=${tranID}`, {
               method: 'GET',
               headers: {
                 'Accept': 'application/json',

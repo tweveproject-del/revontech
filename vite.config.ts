@@ -11,6 +11,13 @@ export default defineConfig(({ mode }) => ({
     hmr: {
       overlay: false,
     },
+    proxy: {
+      '/api/fastlipa': {
+        target: 'https://api.fastlipa.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/fastlipa/, '')
+      }
+    }
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
