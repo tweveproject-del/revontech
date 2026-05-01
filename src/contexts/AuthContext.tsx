@@ -1,8 +1,15 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
+import { 
+  User, 
+  onAuthStateChanged, 
+  signInWithEmailAndPassword, 
+  createUserWithEmailAndPassword, 
+  signOut as firebaseSignOut 
+} from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 
-const ADMIN_PASSWORD = 'Revon2026';
+const ADMIN_EMAILS = ['tweveproject@gmail.com'];
 
 interface Profile {
   id: string;
@@ -15,14 +22,13 @@ interface Profile {
 
 interface AuthContextType {
   user: User | null;
-  session: Session | null;
   profile: Profile | null;
   isAdmin: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, displayName: string, phone?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  loginAsAdmin: (password: string) => boolean;
+  loginAsAdmin: (email: string, password: string) => Promise<{ error: Error | null }>;
   logoutAdmin: () => void;
   refreshProfile: () => Promise<void>;
 }
@@ -31,86 +37,131 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const fetchProfile = async (userId: string) => {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('user_id', userId)
-      .single();
-    if (data) setProfile(data as Profile);
+  const fetchProfile = async (userId: string, email?: string | null) => {
+    if (!db) return;
+    try {
+      const docRef = doc(db, 'profiles', userId);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        setProfile(docSnap.data() as Profile);
+      }
+
+      // Check if user is admin via hardcoded list OR 'admins' collection
+      const isAdminByEmail = email && ADMIN_EMAILS.includes(email);
+      
+      const adminRef = doc(db, 'admins', userId);
+      const adminSnap = await getDoc(adminRef);
+      
+      if (isAdminByEmail || adminSnap.exists()) {
+        setIsAdmin(true);
+        sessionStorage.setItem('ch_admin', 'true');
+      } else {
+        setIsAdmin(false);
+        sessionStorage.removeItem('ch_admin');
+      }
+    } catch (error) {
+      console.error("Error fetching profile/admin status:", error);
+    }
   };
 
   useEffect(() => {
     const adminStored = sessionStorage.getItem('ch_admin');
     if (adminStored === 'true') setIsAdmin(true);
 
-    // Set up listener FIRST, then getSession — ensures no missed events
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, sess) => {
-      setSession(sess);
-      setUser(sess?.user ?? null);
-      if (sess?.user) {
-        setTimeout(() => fetchProfile(sess.user.id), 0);
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      if (firebaseUser) {
+        fetchProfile(firebaseUser.uid, firebaseUser.email);
       } else {
         setProfile(null);
+        setIsAdmin(false);
+        sessionStorage.removeItem('ch_admin');
       }
       setLoading(false);
     });
 
-    supabase.auth.getSession().then(({ data: { session: sess } }) => {
-      setSession(sess);
-      setUser(sess?.user ?? null);
-      if (sess?.user) fetchProfile(sess.user.id);
-      setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+    return () => unsubscribe();
   }, []);
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error: error as Error | null };
+    if (!auth) return { error: new Error('Firebase setup is incomplete.') };
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      return { error: null };
+    } catch (error: any) {
+      return { error: error as Error };
+    }
   };
 
   const signUp = async (email: string, password: string, displayName: string, phone?: string) => {
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { display_name: displayName, phone: phone || '' },
-        emailRedirectTo: window.location.origin,
-      },
-    });
-    // After signup, update phone in profiles if provided
-    if (!error && phone) {
-      // Profile is auto-created by trigger; update phone
-      setTimeout(async () => {
-        const { data: { session: sess } } = await supabase.auth.getSession();
-        if (sess?.user) {
-          await supabase.from('profiles').update({ phone }).eq('user_id', sess.user.id);
-        }
-      }, 1000);
+    if (!auth || !db) return { error: new Error('Firebase setup is incomplete.') };
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      
+      const newProfile: Profile = {
+        id: user.uid,
+        user_id: user.uid,
+        display_name: displayName,
+        avatar_url: null,
+        plan: 'Free',
+        phone: phone || null,
+      };
+
+      await setDoc(doc(db, 'profiles', user.uid), newProfile);
+      setProfile(newProfile);
+      
+      return { error: null };
+    } catch (error: any) {
+      return { error: error as Error };
     }
-    return { error: error as Error | null };
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    if (!auth) return;
+    await firebaseSignOut(auth);
     setIsAdmin(false);
     sessionStorage.removeItem('ch_admin');
   };
 
-  const loginAsAdmin = (password: string): boolean => {
-    if (password === ADMIN_PASSWORD) {
-      setIsAdmin(true);
-      sessionStorage.setItem('ch_admin', 'true');
-      return true;
+  const loginAsAdmin = async (email: string, password: string) => {
+    if (!auth || !db) return { error: new Error('Firebase setup is incomplete.') };
+    try {
+      const { user: firebaseUser } = await signInWithEmailAndPassword(auth, email, password);
+      
+      // Check hardcoded email list first
+      const isAdminByEmail = firebaseUser.email && ADMIN_EMAILS.includes(firebaseUser.email);
+      
+      if (isAdminByEmail) {
+        setIsAdmin(true);
+        sessionStorage.setItem('ch_admin', 'true');
+        return { error: null };
+      }
+
+      // Fallback to admin collection check
+      const adminRef = doc(db, 'admins', firebaseUser.uid);
+      const adminSnap = await getDoc(adminRef);
+      
+      if (adminSnap.exists()) {
+        setIsAdmin(true);
+        sessionStorage.setItem('ch_admin', 'true');
+        return { error: null };
+      } else {
+        await firebaseSignOut(auth);
+        return { error: new Error('Akaunti hii haina ruhusa ya Admin.') };
+      }
+    } catch (error: any) {
+      return { error: error as Error };
     }
-    return false;
   };
 
   const logoutAdmin = () => {
@@ -119,11 +170,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshProfile = async () => {
-    if (user) await fetchProfile(user.id);
+    if (user) await fetchProfile(user.uid, user.email);
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, isAdmin, loading, signIn, signUp, signOut, loginAsAdmin, logoutAdmin, refreshProfile }}>
+    <AuthContext.Provider value={{ user, profile, isAdmin, loading, signIn, signUp, signOut, loginAsAdmin, logoutAdmin, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

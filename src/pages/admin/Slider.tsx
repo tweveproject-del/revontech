@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, orderBy, getDocs, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { uploadToImgBB } from '@/lib/imgbb';
 import AdminLayout from '@/components/AdminLayout';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -25,19 +27,25 @@ export default function AdminSlider() {
   useEffect(() => { fetchSlides(); }, []);
 
   const fetchSlides = async () => {
-    const { data } = await supabase.from('slider_images').select('*').order('sort_order');
-    setSlides(data || []);
+    try {
+      const q = query(collection(db, 'slider_images'), orderBy('sort_order'));
+      const snap = await getDocs(q);
+      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as SliderImage));
+      setSlides(data);
+    } catch (error) {
+      console.error("Error fetching slides:", error);
+    }
   };
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
-    const path = `${Date.now()}.${file.name.split('.').pop()}`;
-    const { error } = await supabase.storage.from('slider-images').upload(path, file, { upsert: true });
-    if (!error) {
-      const { data: { publicUrl } } = supabase.storage.from('slider-images').getPublicUrl(path);
-      setForm((f) => ({ ...f, img_url: publicUrl }));
+    try {
+      const url = await uploadToImgBB(file);
+      setForm((f) => ({ ...f, img_url: url }));
+    } catch (error) {
+      console.error("Error uploading image:", error);
     }
     setUploading(false);
   };
@@ -45,22 +53,39 @@ export default function AdminSlider() {
   const handleSave = async () => {
     if (!form.img_url) return;
     setSaving(true);
-    await supabase.from('slider_images').insert({ img_url: form.img_url, caption: form.caption || null, sort_order: form.sort_order });
-    await fetchSlides();
-    setShowForm(false);
-    setForm({ img_url: '', caption: '', sort_order: 0 });
+    try {
+      await addDoc(collection(db, 'slider_images'), { 
+        img_url: form.img_url, 
+        caption: form.caption || null, 
+        sort_order: form.sort_order,
+        active: true 
+      });
+      await fetchSlides();
+      setShowForm(false);
+      setForm({ img_url: '', caption: '', sort_order: 0 });
+    } catch (error) {
+      console.error("Error saving slide:", error);
+    }
     setSaving(false);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Futa picha hii?')) return;
-    await supabase.from('slider_images').delete().eq('id', id);
-    fetchSlides();
+    try {
+      await deleteDoc(doc(db, 'slider_images', id));
+      await fetchSlides();
+    } catch (error) {
+      console.error("Error deleting slide:", error);
+    }
   };
 
   const toggleActive = async (s: SliderImage) => {
-    await supabase.from('slider_images').update({ active: !s.active }).eq('id', s.id);
-    fetchSlides();
+    try {
+      await updateDoc(doc(db, 'slider_images', s.id), { active: !s.active });
+      await fetchSlides();
+    } catch (error) {
+      console.error("Error toggling slide status:", error);
+    }
   };
 
   return (
@@ -106,31 +131,62 @@ export default function AdminSlider() {
           <div className="bg-card border border-border rounded-2xl w-full max-w-md">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h2 className="font-black text-foreground">Ongeza Picha ya Slider</h2>
-              <button onClick={() => setShowForm(false)}><X className="w-4 h-4" /></button>
+              <button onClick={() => setShowForm(false)} className="p-1.5 rounded-lg hover:bg-muted">
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="p-4 space-y-3">
               <div className="flex flex-col items-center gap-2">
-                <div className="w-full h-32 rounded-xl bg-muted flex items-center justify-center overflow-hidden">
-                  {form.img_url ? <img src={form.img_url} alt="" className="w-full h-full object-cover" /> : <Upload className="w-6 h-6 text-muted-foreground" />}
+                <div className="w-full h-32 rounded-xl bg-muted flex items-center justify-center overflow-hidden border border-border">
+                  {form.img_url ? (
+                    <img src={form.img_url} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <Upload className="w-6 h-6 text-muted-foreground" />
+                  )}
                 </div>
-                <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading} className="border-primary text-primary text-xs">
-                  {uploading ? 'Inapakia...' : 'Pakia Picha kutoka Gallery'}
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => fileRef.current?.click()} 
+                  disabled={uploading} 
+                  className="border-primary text-primary text-xs"
+                >
+                  {uploading ? 'Inapakia...' : 'Pakia Picha'}
                 </Button>
                 <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
                 <div className="w-full">
-                  <Label className="text-xs">Au URL ya picha</Label>
-                  <Input value={form.img_url} onChange={(e) => setForm((f) => ({ ...f, img_url: e.target.value }))} placeholder="https://..." className="bg-muted border-border mt-1" />
+                  <Label className="text-xs text-muted-foreground">Au URL ya picha</Label>
+                  <Input 
+                    value={form.img_url} 
+                    onChange={(e) => setForm((f) => ({ ...f, img_url: e.target.value }))} 
+                    placeholder="https://..." 
+                    className="bg-muted border-border mt-1" 
+                  />
                 </div>
               </div>
               <div>
                 <Label className="text-xs mb-1 block">Maelezo</Label>
-                <Input value={form.caption} onChange={(e) => setForm((f) => ({ ...f, caption: e.target.value }))} placeholder="Live Sports..." className="bg-muted border-border" />
+                <Input 
+                  value={form.caption} 
+                  onChange={(e) => setForm((f) => ({ ...f, caption: e.target.value }))} 
+                  placeholder="Live Sports..." 
+                  className="bg-muted border-border" 
+                />
               </div>
               <div>
                 <Label className="text-xs mb-1 block">Mpangilio</Label>
-                <Input type="number" value={form.sort_order} onChange={(e) => setForm((f) => ({ ...f, sort_order: Number(e.target.value) }))} className="bg-muted border-border" />
+                <Input 
+                  type="number" 
+                  value={form.sort_order} 
+                  onChange={(e) => setForm((f) => ({ ...f, sort_order: Number(e.target.value) }))} 
+                  className="bg-muted border-border" 
+                />
               </div>
-              <Button onClick={handleSave} disabled={saving || !form.img_url} className="w-full bg-primary text-primary-foreground glow-cyan">
+              <Button 
+                onClick={handleSave} 
+                disabled={saving || !form.img_url} 
+                className="w-full bg-primary text-primary-foreground glow-cyan"
+              >
                 {saving ? 'Inahifadhi...' : 'Ongeza'}
               </Button>
             </div>

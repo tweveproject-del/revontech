@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '@/integrations/supabase/client';
-import { Tv2 } from 'lucide-react';
+import { collection, query, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { Tv2, AlertCircle } from 'lucide-react';
 import Header from '@/components/Header';
 import ChannelSlider from '@/components/ChannelSlider';
 
@@ -11,6 +12,8 @@ interface Channel {
   img_url: string | null;
   is_free: boolean;
   category: string;
+  sort_order?: number;
+  active?: boolean;
 }
 
 function ChannelCard({ ch }: { ch: Channel }) {
@@ -19,7 +22,6 @@ function ChannelCard({ ch }: { ch: Channel }) {
 
   return (
     <Link to={`/player/${ch.id}`} className="cyber-card rounded-xl overflow-hidden cursor-pointer group relative flex flex-col">
-      {/* LIVE badge */}
       <div className="absolute top-2 left-2 z-10 flex items-center gap-1 bg-destructive/90 backdrop-blur-sm text-destructive-foreground text-[9px] font-black px-1.5 py-0.5 rounded-full">
         <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse inline-block" />
         LIVE
@@ -29,8 +31,7 @@ function ChannelCard({ ch }: { ch: Channel }) {
           FREE
         </div>
       )}
-      {/* Fixed-height image box */}
-      <div className="w-full h-28 bg-muted overflow-hidden relative">
+      <div className="w-full aspect-[4/5] bg-muted/30 overflow-hidden relative">
         {!imgLoaded && !imgError && (
           <div className="absolute inset-0 bg-muted animate-pulse" />
         )}
@@ -39,10 +40,9 @@ function ChannelCard({ ch }: { ch: Channel }) {
             src={ch.img_url}
             alt={ch.name}
             loading="lazy"
-            decoding="async"
             onLoad={() => setImgLoaded(true)}
             onError={() => setImgError(true)}
-            className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+            className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
@@ -66,20 +66,30 @@ export default function Index() {
   useEffect(() => { fetchChannels(); }, []);
 
   const fetchChannels = async () => {
+    if (!db) { setLoading(false); return; }
     setLoading(true);
-    const { data } = await supabase
-      .from('channels')
-      .select('id, name, img_url, is_free, category')
-      .eq('active', true)
-      .order('sort_order');
-    
-    const fetchedChannels = (data || []) as Channel[];
-    setChannels(fetchedChannels);
-    
-    // Extract unique categories
-    const cats = ['All', ...new Set(fetchedChannels.map(ch => ch.category || 'General'))];
-    setCategories(cats);
-    
+    try {
+      // Simplified query to avoid index requirements
+      const q = query(collection(db, 'channels'));
+      const querySnapshot = await getDocs(q);
+      const fetched: Channel[] = [];
+      
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data.active !== false) {
+          fetched.push({ id: doc.id, ...data } as Channel);
+        }
+      });
+      
+      // Sort manually in JS
+      fetched.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      
+      setChannels(fetched);
+      const cats = ['All', ...new Set(fetched.map(ch => ch.category || 'General'))];
+      setCategories(cats);
+    } catch (error) {
+      console.error("Error fetching channels:", error);
+    }
     setLoading(false);
   };
 
@@ -87,12 +97,22 @@ export default function Index() {
     ? channels 
     : channels.filter(ch => (ch.category || 'General') === selectedCategory);
 
+  if (!db) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+        <AlertCircle className="w-16 h-16 text-primary mb-4 animate-pulse" />
+        <h1 className="text-2xl font-black text-foreground mb-2">Setup Required</h1>
+        <p className="text-muted-foreground max-w-sm">Please check your Firebase configuration.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header />
       <ChannelSlider />
 
-      {/* YouTube Style Category Chips */}
+      {/* Category Chips */}
       {!loading && categories.length > 1 && (
         <div className="flex gap-2 px-3 pb-2 overflow-x-auto no-scrollbar scroll-smooth">
           {categories.map((cat) => (
@@ -117,31 +137,21 @@ export default function Index() {
           <h2 className="text-sm font-black tracking-widest text-foreground uppercase">
             {selectedCategory === 'All' ? 'All Channels' : selectedCategory}
           </h2>
-          <span className="ml-auto text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-            {filteredChannels.length} Channels
-          </span>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 gap-3">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="bg-card/50 rounded-xl overflow-hidden border border-border/50">
-                <div className="w-full h-28 bg-muted/50 relative overflow-hidden">
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full animate-[shimmer_1.5s_infinite]" />
-                </div>
-                <div className="px-3 py-2.5 border-t border-border/10">
-                  <div className="h-3 bg-muted/50 rounded w-3/4 animate-pulse" />
-                </div>
-              </div>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-3 sm:gap-4 animate-pulse">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
+              <div key={i} className="aspect-[4/5] bg-muted rounded-xl" />
             ))}
           </div>
         ) : filteredChannels.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
             <Tv2 className="w-12 h-12 mb-3 opacity-30" />
-            <p className="text-sm">Hakuna vituo hapa bado</p>
+            <p className="text-sm">Hakuna vituo bado</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-3 sm:gap-4">
             {filteredChannels.map((ch) => (
               <ChannelCard key={ch.id} ch={ch} />
             ))}

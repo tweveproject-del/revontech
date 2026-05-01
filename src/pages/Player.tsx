@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, where, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { ref, get } from 'firebase/database';
+import { db, tweveDb } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { X, Volume2, VolumeX, Crown, Loader2 } from 'lucide-react';
 
@@ -12,32 +14,84 @@ interface Channel {
   id: string; name: string; type: string; url: string;
   kid: string | null; key: string | null; img_url: string | null;
   is_free: boolean;
+  drmClearKey?: string | null;
+  drmKid?: string | null;
+  drmKey?: string | null;
+}
+
+// === TweveStream DRM Helpers (ported from UniversalPlayer.jsx) ===
+
+/** Converts base64 or hex key material to lowercase hex (Shaka requires hex) */
+function ensureHex(input: string): string {
+  if (!input) return '';
+  const cleaned = input.toString().trim().replace(/[\s\-"']/g, '');
+  // Already valid hex (32 or 16 chars)?
+  if (/^[0-9A-Fa-f]{32}$/.test(cleaned)) return cleaned.toLowerCase();
+  if (/^[0-9A-Fa-f]{16}$/.test(cleaned)) return cleaned.toLowerCase();
+  // Try base64 decode
+  try {
+    let b64 = cleaned.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4 !== 0) b64 += '=';
+    const binary = atob(b64);
+    let hex = '';
+    for (let i = 0; i < binary.length; i++) {
+      const h = binary.charCodeAt(i).toString(16);
+      hex += h.length === 1 ? '0' + h : h;
+    }
+    return hex.toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
+}
+
+/** Parses DRM keys from various formats into {kid: key} map for Shaka clearKeys */
+function parseDrmKeys(channel: Channel): Record<string, string> {
+  const keys: Record<string, string> = {};
+  // Method 1: Direct kid + key fields
+  if (channel.kid && channel.key) {
+    keys[ensureHex(channel.kid)] = ensureHex(channel.key);
+    return keys;
+  }
+  // Method 2: drmKid + drmKey fields (TweveStream format)
+  if (channel.drmKid && channel.drmKey) {
+    keys[ensureHex(channel.drmKid)] = ensureHex(channel.drmKey);
+    return keys;
+  }
+  // Method 3: drmClearKey JSON string
+  if (channel.drmClearKey) {
+    try {
+      const parsed = JSON.parse(channel.drmClearKey);
+      if (parsed.keys && Array.isArray(parsed.keys)) {
+        parsed.keys.forEach((k: any) => {
+          if (k.kid && k.k) keys[ensureHex(k.kid)] = ensureHex(k.k);
+        });
+      } else {
+        Object.entries(parsed).forEach(([k, v]) => {
+          keys[ensureHex(k)] = ensureHex(v as string);
+        });
+      }
+      if (Object.keys(keys).length > 0) return keys;
+    } catch {}
+    // Colon-separated format "kid:key"
+    if (channel.drmClearKey.includes(':')) {
+      const parts = channel.drmClearKey.split(':');
+      if (parts.length >= 2) {
+        keys[ensureHex(parts[0])] = ensureHex(parts[1]);
+        return keys;
+      }
+    }
+  }
+  return keys;
 }
 
 interface Plan {
   name: string; plan_key: string; amount: number; currency: string;
 }
 
-// Key stored in localStorage when paywall was triggered
-const PAYWALL_KEY = 'rtv_paywall_at';
-const BLOCK_DURATION = 24 * 60 * 60 * 1000; // 24 hours
-
-/** Returns true if the 24-hour block is still active */
-function isBlockActive(): boolean {
-  const stored = localStorage.getItem(PAYWALL_KEY);
-  if (!stored) return false;
-  return Date.now() - parseInt(stored) < BLOCK_DURATION;
-}
-
-/** Records the moment the paywall was triggered */
-function recordPaywallHit() {
-  localStorage.setItem(PAYWALL_KEY, Date.now().toString());
-}
-
 export default function Player() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, profile, isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [channel, setChannel] = useState<Channel | null>(null);
   const [token, setToken] = useState('');
@@ -52,48 +106,89 @@ export default function Player() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [isPremium, setIsPremium] = useState(false);
 
-  // blocked = paywall was seen in last 24 hours
-  const blocked = !isPremium && !isAdmin && !channel?.is_free && isBlockActive();
+  useEffect(() => {
+    // Real-time listener for subscriptions
+    let unsubSubs: any = null;
+    if (user && !isAdmin) {
+      const q = query(collection(db, 'subscriptions'), where('user_id', '==', user.uid));
+      unsubSubs = onSnapshot(q, (snap) => {
+        const hasActive = snap.docs.some(d => {
+          const data = d.data();
+          if (data.status !== 'active') return false;
+          if (data.expires_at) {
+            const expires = new Date(data.expires_at).getTime();
+            if (expires < Date.now()) return false;
+          }
+          return true;
+        });
+        setIsPremium(hasActive);
+        if (hasActive) {
+          setShowPaywall(false);
+          if (videoRef.current && videoRef.current.paused) {
+             videoRef.current.play().catch(()=>{});
+          }
+        }
+      });
+    } else if (isAdmin) {
+      setIsPremium(true);
+    }
+    return () => { if (unsubSubs) unsubSubs(); };
+  }, [user, isAdmin]);
 
   useEffect(() => {
     loadScripts().then(fetchChannelAndToken);
-    // Fetch plans for paywall
-    (supabase.from('plans') as any).select('name, plan_key, amount, currency').eq('active', true).order('sort_order').then(({ data }: any) => {
-      setPlans(data || []);
-    });
+    const fetchPlans = async () => {
+      try {
+        const q = query(collection(db, 'plans'));
+        const snap = await getDocs(q);
+        const fetchedPlans: Plan[] = [];
+        snap.forEach(doc => {
+          const data = doc.data() as Plan;
+          if ((data as any).active !== false) {
+            fetchedPlans.push(data);
+          }
+        });
+        fetchedPlans.sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0));
+        setPlans(fetchedPlans);
+      } catch (error) {
+        console.error("Error fetching plans:", error);
+      }
+    };
+    fetchPlans();
     return cleanup;
   }, [id]);
 
   useEffect(() => {
     if (!channel || !videoRef.current) return;
-    if (blocked) {
-      // Still within 24h block — show paywall immediately, no trial
-      setShowPaywall(true);
-      setLoading(false);
-    } else {
+    if (!showPaywall) {
       startPlayback();
     }
   }, [channel, token]);
 
-  // 30-second trial timer for non-premium, non-blocked, non-free users
+  // 30-second trial timer for non-premium, non-free users (session based)
   useEffect(() => {
-    if (!isPremium && !isAdmin && !blocked && channel && !channel.is_free && !trialDone) {
-      timerRef.current = setInterval(() => {
-        setTrialLeft((t) => {
-          if (t <= 1) {
-            clearInterval(timerRef.current!);
-            setTrialDone(true);
-            recordPaywallHit(); // start 24h block from now
-            setShowPaywall(true);
-            if (videoRef.current) videoRef.current.pause();
-            return 0;
-          }
-          return t - 1;
-        });
-      }, 1000);
-    }
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [channel, isPremium, blocked, trialDone]);
+    if (!channel) return;
+    
+    const isChannelFree = channel.is_free === true || channel.is_free === 'true';
+
+    // If premium, admin, or already showing paywall, or channel is free, DO NOTHING.
+    if (isPremium || isAdmin || showPaywall || isChannelFree) return;
+
+    const timer = setInterval(() => {
+      setTrialLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setTrialDone(true);
+          setShowPaywall(true);
+          cleanup(); // Forcefully destroy the player!
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [channel, isPremium, isAdmin, showPaywall]);
 
   const loadScripts = async () => {
     const promises: Promise<void>[] = [];
@@ -107,46 +202,44 @@ export default function Player() {
   });
 
   const fetchChannelAndToken = async () => {
-    const promises: Promise<any>[] = [
-      supabase.from('channels').select('*').eq('id', id).single(),
-      supabase.from('tokens').select('value').order('updated_at', { ascending: false }).limit(1).single(),
-    ];
-
-    if (user && !isAdmin) {
-      promises.push(
-        supabase.from('subscriptions')
-          .select('*')
-          .eq('user_id', user.id)
-          .eq('status', 'active')
-          .order('expires_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-      );
-    }
-
-    const results = await Promise.all(promises);
-    const cRes = results[0];
-    const tRes = results[1];
-    const sRes = results[2];
-
-    let userIsPremium = isAdmin;
-    if (!isAdmin && sRes && sRes.data) {
-       const sub = sRes.data;
-       if (sub.status === 'active' && sub.expires_at && new Date(sub.expires_at) > new Date()) {
-         userIsPremium = true;
-       }
-    }
-
-    setIsPremium(userIsPremium);
-    if (tRes.data) setToken(tRes.data.value || '');
-    if (cRes.data) setChannel(cRes.data);
+    try {
+      let tokenValue = '';
+      if (tweveDb) {
+        try {
+          const rtdbSnap = await get(ref(tweveDb, 'tokens/global'));
+          if (rtdbSnap.exists()) {
+            const data = rtdbSnap.val();
+            tokenValue = data?.value || '';
+          }
+        } catch {}
+      }
+      if (!tokenValue) {
+        try {
+          const tokenSnap = await getDocs(collection(db, 'tokens'));
+          if (!tokenSnap.empty) {
+            const allTokens = tokenSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+            allTokens.sort((a: any, b: any) => {
+              const ta = a.updated_at?.toDate ? a.updated_at.toDate().getTime() : (a.updated_at ? new Date(a.updated_at).getTime() : 0);
+              const tb = b.updated_at?.toDate ? b.updated_at.toDate().getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : 0);
+              return tb - ta;
+            });
+            tokenValue = (allTokens[0] as any).value || '';
+          }
+        } catch {}
+      }
+      setToken(tokenValue.trim());
+      const channelSnap = await getDoc(doc(db, 'channels', id!));
+      if (channelSnap.exists()) {
+        const chData = { id: channelSnap.id, ...channelSnap.data() } as Channel;
+        setChannel(chData);
+      }
+    } catch {}
   };
 
   const cleanup = () => {
     if (shakaRef.current) { try { shakaRef.current.destroy(); } catch {} shakaRef.current = null; }
     if (hlsRef.current) { try { hlsRef.current.destroy(); } catch {} hlsRef.current = null; }
     if (videoRef.current) { videoRef.current.src = ''; videoRef.current.load(); }
-    
   };
 
   const startPlayback = async () => {
@@ -157,15 +250,15 @@ export default function Player() {
     const video = videoRef.current;
 
     try {
-      if (channel.type === 'dash') {
-        // Wait for shaka to be available
+      const isDash = channel.type === 'dash' || channel.type === 'mpd' || channel.url.includes('.mpd');
+
+      if (isDash) {
         let attempts = 0;
         while (!window.shaka && attempts < 20) {
           await new Promise(r => setTimeout(r, 200));
           attempts++;
         }
         if (!window.shaka) {
-          // fallback: try direct video src
           video.src = channel.url;
           video.play().catch(() => {});
           setLoading(false);
@@ -175,41 +268,29 @@ export default function Player() {
         window.shaka.polyfill.installAll();
         const player = new window.shaka.Player(video);
         shakaRef.current = player;
-
-        // Configure DRM ClearKey if available
-        if (channel.kid && channel.key) {
-          player.configure({
-            drm: { clearKeys: { [channel.kid]: channel.key } },
-          });
+        const clearKeys = parseDrmKeys(channel);
+        if (Object.keys(clearKeys).length > 0) {
+          player.configure({ drm: { clearKeys: clearKeys } });
         }
-
-        // Configure retry/network settings for resilience
         player.configure({
           streaming: {
-            retryParameters: {
-              maxAttempts: 5,
-              baseDelay: 1000,
-              backoffFactor: 1.5,
-              fuzzFactor: 0.5,
-            },
+            retryParameters: { maxAttempts: 5, baseDelay: 1000, backoffFactor: 1.5, fuzzFactor: 0.5 },
             bufferingGoal: 10,
             rebufferingGoal: 2,
           },
-          manifest: {
-            retryParameters: {
-              maxAttempts: 5,
-              baseDelay: 500,
-            },
-          },
+          manifest: { retryParameters: { maxAttempts: 5, baseDelay: 500 } },
         });
 
-        // Use token for DASH streams
-        const dashUrl = token ? `${channel.url}?cdntoken=${token}` : channel.url;
+        player.addEventListener('error', () => {});
+
+        const dashUrl = token
+          ? `${channel.url}${channel.url.includes('?') ? '&' : '?'}cdntoken=${token}`
+          : channel.url;
+
         await player.load(dashUrl);
         video.play().catch(() => {});
 
       } else {
-        // HLS stream — wait for Hls.js to be ready
         let hlsAttempts = 0;
         while (!window.Hls && hlsAttempts < 20) {
           await new Promise(r => setTimeout(r, 200));
@@ -233,9 +314,7 @@ export default function Player() {
             manifestLoadingMaxRetry: 6,
             levelLoadingMaxRetry: 6,
             fragLoadingRetryDelay: 1000,
-            xhrSetup: (xhr: XMLHttpRequest) => {
-              xhr.withCredentials = false;
-            },
+            xhrSetup: (xhr: XMLHttpRequest) => { xhr.withCredentials = false; },
           });
           hlsRef.current = hls;
 
@@ -254,7 +333,6 @@ export default function Player() {
                   hls.recoverMediaError();
                   break;
                 default:
-                  // Destroy and retry after 3s
                   hls.destroy();
                   setTimeout(() => startPlayback(), 3000);
                   break;
@@ -265,7 +343,6 @@ export default function Player() {
           hls.loadSource(channel.url);
           hls.attachMedia(video);
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          // Native HLS (Safari/iOS)
           video.src = channel.url;
           video.load();
           video.play().catch(() => {});
@@ -276,30 +353,35 @@ export default function Player() {
           video.play().catch(() => {});
           setLoading(false);
         }
-        return; // loading state handled by MANIFEST_PARSED event above
+        return;
       }
-    } catch {
-      // Silently ignore errors
-    }
-
+    } catch {}
     setLoading(false);
   };
 
   return (
     <div className="fixed inset-0 bg-black z-50 flex flex-col">
-      {/* Top bar */}
       <div className="flex items-center gap-3 px-4 py-3 bg-black/80 backdrop-blur-sm z-10">
+        
+        {/* TEMPORARY DEBUG INFO */}
+        <div className="fixed top-16 right-4 bg-black/80 text-[10px] text-green-400 p-2 font-mono z-50 rounded border border-green-500/30">
+          <p>Prem: {String(isPremium)}</p>
+          <p>Admin: {String(isAdmin)}</p>
+          <p>Free: {String(channel?.is_free)}</p>
+        </div>
+
         <button onClick={() => { cleanup(); navigate(-1); }} className="p-1.5 rounded-lg bg-primary/20 hover:bg-primary/40 transition-colors">
           <X className="w-5 h-5 text-primary" />
         </button>
-        <span className="font-bold text-sm text-white truncate flex-1">{channel?.name || '...'}</span>
-        {/* LIVE badge */}
+        <span className="font-bold text-sm text-white truncate flex-1">
+          {channel?.name || '...'}
+        </span>
         <span className="flex items-center gap-1 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
           <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />
           LIVE
         </span>
         {/* Trial countdown - only for non-free, non-premium channels */}
-        {!isPremium && !isAdmin && !blocked && !trialDone && channel && !channel.is_free && (
+        {!isPremium && !isAdmin && !trialDone && channel && channel.is_free !== true && channel.is_free !== 'true' && (
           <span className="text-xs font-bold text-yellow-400 bg-yellow-400/10 border border-yellow-400/30 px-2 py-0.5 rounded-full">
             {trialLeft}s
           </span>
@@ -319,7 +401,6 @@ export default function Player() {
         </button>
       </div>
 
-      {/* Video */}
       <div className="flex-1 flex items-center justify-center bg-black relative">
         <video
           ref={videoRef}
@@ -330,14 +411,12 @@ export default function Player() {
           className="w-full h-full max-h-full object-contain"
         />
 
-        {/* Loading spinner */}
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <Loader2 className="w-10 h-10 text-primary animate-spin opacity-80" />
           </div>
         )}
 
-        {/* Paywall overlay */}
         {showPaywall && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/95 z-30 px-6">
             <div className="w-full max-w-sm cyber-card rounded-2xl p-6 text-center border border-yellow-500/40">
@@ -345,7 +424,7 @@ export default function Player() {
                 <Crown className="w-8 h-8 text-yellow-400" />
               </div>
               <h2 className="text-xl font-black text-white mb-2">Muda wa Majaribio Umeisha</h2>
-              <p className="text-muted-foreground text-sm mb-6">Lipia kufurahia burudani bila kikwazo. Anza kutoka TZS 1,000 tu!</p>
+              <p className="text-muted-foreground text-sm mb-6">Kituo hiki ni cha kulipia. Jiunge sasa ili upate access ya vipindi vyote vya kimataifa bila kikomo.</p>
               <div className="space-y-2 mb-6">
                 {(plans.length > 0 ? plans : [
                   { name: 'Siku 1', amount: 1000, currency: 'TZS', plan_key: 'day' },

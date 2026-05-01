@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, orderBy, limit, getDocs, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
 import { Key, Save, Eye, EyeOff } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -11,31 +12,46 @@ export default function AdminToken() {
   const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
-  const [updatedAt, setUpdatedAt] = useState('');
+  const [updatedAt, setUpdatedAt] = useState<any>(null);
 
   useEffect(() => { fetchToken(); }, []);
 
   const fetchToken = async () => {
-    const { data } = await supabase.from('tokens').select('*').order('updated_at', { ascending: false }).limit(1).single();
-    if (data) {
-      setToken(data.value);
-      setTokenId(data.id);
-      setUpdatedAt(data.updated_at);
+    try {
+      const q = query(collection(db, 'tokens'), orderBy('updated_at', 'desc'), limit(1));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const data = snap.docs[0].data();
+        setToken(data.value);
+        setTokenId(snap.docs[0].id);
+        setUpdatedAt(data.updated_at);
+      }
+    } catch (error) {
+      console.error("Error fetching token:", error);
     }
   };
 
   const handleSave = async () => {
     setSaving(true);
-    const now = new Date().toISOString();
-    if (tokenId) {
-      await supabase.from('tokens').update({ value: token, updated_at: now }).eq('id', tokenId);
-    } else {
-      await supabase.from('tokens').insert({ value: token });
+    try {
+      if (tokenId) {
+        await updateDoc(doc(db, 'tokens', tokenId), { 
+          value: token, 
+          updated_at: serverTimestamp() 
+        });
+      } else {
+        await addDoc(collection(db, 'tokens'), { 
+          value: token,
+          updated_at: serverTimestamp()
+        });
+      }
+      setMsg('Token imesasishwa! Itatumika kwenye vituo vyote vya DASH.');
+      setTimeout(() => setMsg(''), 4000);
+      await fetchToken();
+    } catch (error) {
+      console.error("Error saving token:", error);
     }
-    setMsg('Token imesasishwa! Itumika kwenye vituo vyote vya DASH.');
-    setTimeout(() => setMsg(''), 4000);
     setSaving(false);
-    fetchToken();
   };
 
   return (
@@ -55,7 +71,9 @@ export default function AdminToken() {
           {updatedAt && (
             <div className="mb-4 p-3 bg-muted rounded-xl">
               <p className="text-xs text-muted-foreground">Ilisasishwa mara ya mwisho:</p>
-              <p className="text-xs font-mono text-foreground mt-0.5">{new Date(updatedAt).toLocaleString()}</p>
+              <p className="text-xs font-mono text-foreground mt-0.5">
+                {updatedAt?.toDate ? updatedAt.toDate().toLocaleString() : new Date(updatedAt).toLocaleString()}
+              </p>
             </div>
           )}
 

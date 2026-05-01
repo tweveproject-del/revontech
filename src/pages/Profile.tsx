@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, where, orderBy, limit, getDocs, doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { uploadToImgBB } from '@/lib/imgbb';
 import Header from '@/components/Header';
 import { Camera, Save, CreditCard, LogOut, Crown, Clock, CheckCircle, XCircle, RefreshCw } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -9,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 
 interface Subscription {
-  id: string; plan: string; status: string; expires_at: string | null; starts_at: string | null; amount: number;
+  id: string; plan: string; status: string; expires_at: any; starts_at: any; amount: number;
 }
 
 const planLabels: Record<string, string> = { day: '1 Day', week: '1 Week', week2: '2 Weeks', month: '1 Month' };
@@ -28,7 +30,7 @@ export default function Profile() {
   useEffect(() => {
     if (profile) {
       setDisplayName(profile.display_name || '');
-      setPhone((profile as any).phone || '');
+      setPhone(profile.phone || '');
     }
   }, [profile]);
 
@@ -37,22 +39,45 @@ export default function Profile() {
   }, [user]);
 
   const fetchSubscription = async () => {
-    const { data } = await supabase
-      .from('subscriptions')
-      .select('*')
-      .eq('user_id', user!.id)
-      .eq('status', 'active')
-      .order('expires_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setSubscription(data);
+    try {
+      const q = query(
+        collection(db, 'subscriptions'),
+        where('user_id', '==', user!.uid)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        // Filter and sort client-side to avoid composite index requirement
+        const activeSubs = snap.docs
+          .map(doc => ({ id: doc.id, ...doc.data() } as Subscription))
+          .filter(sub => sub.status === 'active');
+        
+        if (activeSubs.length > 0) {
+          // Sort descending by expires_at or created_at
+          activeSubs.sort((a, b) => {
+            const timeA = a.expires_at?.toMillis() || 0;
+            const timeB = b.expires_at?.toMillis() || 0;
+            return timeB - timeA;
+          });
+          setSubscription(activeSubs[0]);
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching subscription:", error);
+    }
   };
 
   const handleSave = async () => {
     if (!user) return;
     setSaving(true);
-    const { error } = await supabase.from('profiles').update({ display_name: displayName, phone }).eq('user_id', user.id);
-    if (!error) { await refreshProfile(); setMsg('Saved!'); setTimeout(() => setMsg(''), 3000); }
+    try {
+      await updateDoc(doc(db, 'profiles', user.uid), { display_name: displayName, phone });
+      await refreshProfile(); 
+      setMsg('Saved!'); 
+      setTimeout(() => setMsg(''), 3000);
+    } catch (error) {
+      console.error("Error saving profile:", error);
+      setMsg('Error saving profile');
+    }
     setSaving(false);
   };
 
@@ -60,21 +85,26 @@ export default function Profile() {
     if (!user || !e.target.files?.[0]) return;
     setUploading(true);
     const file = e.target.files[0];
-    const ext = file.name.split('.').pop();
-    const path = `${user.id}/avatar.${ext}`;
-    const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
-    if (!upErr) {
-      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path);
-      await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('user_id', user.id);
+    try {
+      const publicUrl = await uploadToImgBB(file);
+      await updateDoc(doc(db, 'profiles', user.uid), { avatar_url: publicUrl });
       await refreshProfile();
+    } catch (error) {
+      console.error("Error uploading avatar:", error);
     }
     setUploading(false);
   };
 
   const handleLogout = async () => { await signOut(); navigate('/login'); };
 
-  const isSubActive = subscription && subscription.status === 'active' && subscription.expires_at && new Date(subscription.expires_at) > new Date();
-  const expiryDate = subscription?.expires_at ? new Date(subscription.expires_at) : null;
+  const isSubActive = subscription && subscription.status === 'active' && subscription.expires_at && (
+    subscription.expires_at.toDate ? subscription.expires_at.toDate() : new Date(subscription.expires_at)
+  ) > new Date();
+  
+  const expiryDate = subscription?.expires_at ? (
+    subscription.expires_at.toDate ? subscription.expires_at.toDate() : new Date(subscription.expires_at)
+  ) : null;
+  
   const daysLeft = expiryDate ? Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 0;
 
   if (!user) return (
@@ -113,7 +143,7 @@ export default function Profile() {
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
           </div>
           <p className="mt-3 font-black text-lg text-foreground">{profile?.display_name || 'User'}</p>
-          <p className="text-sm text-muted-foreground">{(profile as any)?.phone || user.email}</p>
+          <p className="text-sm text-muted-foreground">{profile?.phone || user.email}</p>
         </div>
 
         {/* Subscription Status */}

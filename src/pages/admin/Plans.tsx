@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, orderBy, getDocs, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
 import { Plus, Trash2, Edit2, X, Star, Clock } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -40,8 +41,14 @@ export default function AdminPlans() {
   useEffect(() => { fetchPlans(); }, []);
 
   const fetchPlans = async () => {
-    const { data } = await (supabase.from('plans') as any).select('*').order('sort_order');
-    setPlans(data || []);
+    try {
+      const q = query(collection(db, 'plans'), orderBy('sort_order'));
+      const snap = await getDocs(q);
+      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Plan));
+      setPlans(data);
+    } catch (error) {
+      console.error("Error fetching plans:", error);
+    }
   };
 
   const openAdd = () => { setEditing(null); setForm(emptyForm); setShowForm(true); };
@@ -72,27 +79,40 @@ export default function AdminPlans() {
       features: featuresArr,
       popular: form.popular,
       sort_order: form.sort_order,
+      active: editing ? editing.active : true
     };
 
-    if (editing) {
-      await (supabase.from('plans') as any).update(payload).eq('id', editing.id);
-    } else {
-      await (supabase.from('plans') as any).insert(payload);
+    try {
+      if (editing) {
+        await updateDoc(doc(db, 'plans', editing.id), payload);
+      } else {
+        await addDoc(collection(db, 'plans'), payload);
+      }
+      await fetchPlans();
+      setShowForm(false);
+    } catch (error) {
+      console.error("Error saving plan:", error);
     }
-    await fetchPlans();
-    setShowForm(false);
     setLoading(false);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Futa mpango huu?')) return;
-    await (supabase.from('plans') as any).delete().eq('id', id);
-    fetchPlans();
+    try {
+      await deleteDoc(doc(db, 'plans', id));
+      await fetchPlans();
+    } catch (error) {
+      console.error("Error deleting plan:", error);
+    }
   };
 
   const toggleActive = async (p: Plan) => {
-    await (supabase.from('plans') as any).update({ active: !p.active }).eq('id', p.id);
-    fetchPlans();
+    try {
+      await updateDoc(doc(db, 'plans', p.id), { active: !p.active });
+      await fetchPlans();
+    } catch (error) {
+      console.error("Error toggling plan status:", error);
+    }
   };
 
   const formatPrice = (amount: number) => amount.toLocaleString();
@@ -106,7 +126,6 @@ export default function AdminPlans() {
         </Button>
       </div>
 
-      {/* Plans list */}
       <div className="space-y-2">
         {plans.map((p) => (
           <div key={p.id} className={`cyber-card rounded-xl p-4 ${!p.active ? 'opacity-50' : ''}`}>
@@ -154,7 +173,6 @@ export default function AdminPlans() {
         )}
       </div>
 
-      {/* Form Modal */}
       {showForm && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-4">
           <div className="bg-card border border-border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
@@ -197,7 +215,6 @@ export default function AdminPlans() {
                 <Input value={form.features} onChange={(e) => setForm((f) => ({ ...f, features: e.target.value }))} placeholder="All Channels, HD Quality, 2 Devices" className="bg-muted border-border text-xs" />
                 <p className="text-[10px] text-muted-foreground mt-0.5">Tenganisha kwa koma (comma separated)</p>
               </div>
-              {/* Popular toggle */}
               <div className="flex items-center justify-between bg-muted rounded-xl px-4 py-3 border border-border">
                 <div>
                   <p className="text-sm font-bold text-foreground">Maarufu (Popular)</p>

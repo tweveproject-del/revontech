@@ -4,25 +4,28 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ShieldAlert, Eye, EyeOff } from 'lucide-react';
+import { ShieldAlert, Eye, EyeOff, Mail, Lock } from 'lucide-react';
 
 export default function AdminLogin() {
   const { loginAsAdmin } = useAuth();
   const navigate = useNavigate();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    const ok = loginAsAdmin(password);
-    if (ok) {
+    
+    const { error: err } = await loginAsAdmin(email, password);
+    
+    if (!err) {
       navigate('/admin');
     } else {
-      setError('Nywila si sahihi');
+      setError(err.message || 'Barua pepe au nywila si sahihi');
     }
     setLoading(false);
   };
@@ -40,14 +43,30 @@ export default function AdminLogin() {
               <p className="text-2xl font-black tracking-widest text-primary text-glow-primary uppercase">REVONTECH</p>
             </div>
           </div>
-          <p className="text-muted-foreground text-sm mt-1">REVONTECH TV — Admin</p>
+          <p className="text-muted-foreground text-sm mt-1">REVONTECH TV — Admin Panel</p>
         </div>
 
         <div className="cyber-card rounded-xl p-6 border border-border">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="admin-pwd" className="text-foreground text-sm font-semibold">
-                Nywila ya Admin
+              <Label htmlFor="admin-email" className="text-foreground text-sm font-semibold flex items-center gap-2">
+                <Mail className="w-4 h-4 text-primary" /> Barua Pepe (Email)
+              </Label>
+              <Input
+                id="admin-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@revontech.com"
+                className="bg-muted border-border text-foreground"
+                required
+                autoFocus
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="admin-pwd" className="text-foreground text-sm font-semibold flex items-center gap-2">
+                <Lock className="w-4 h-4 text-primary" /> Nywila (Password)
               </Label>
               <div className="relative">
                 <Input
@@ -55,10 +74,9 @@ export default function AdminLogin() {
                   type={showPwd ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Weka nywila ya admin"
+                  placeholder="Weka nywila"
                   className="bg-muted border-border text-foreground pr-10"
                   required
-                  autoFocus
                 />
                 <button
                   type="button"
@@ -79,7 +97,7 @@ export default function AdminLogin() {
             <Button
               type="submit"
               disabled={loading}
-              className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/80 font-bold tracking-wider"
+              className="w-full bg-primary text-primary-foreground hover:bg-primary/80 font-bold tracking-wider"
             >
               {loading ? '...' : 'INGIA KAMA ADMIN'}
             </Button>

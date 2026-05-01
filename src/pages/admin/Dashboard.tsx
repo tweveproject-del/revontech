@@ -1,25 +1,30 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, getCountFromServer } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
-import { Tv, Image, Key, Users, Bell, TrendingUp, Megaphone } from 'lucide-react';
+import { Tv, Image, Key, Users, Bell, TrendingUp, Megaphone, DollarSign } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({ channels: 0, sliders: 0, users: 0, notifications: 0 });
 
   useEffect(() => {
     const fetchStats = async () => {
-      const [ch, sl, un] = await Promise.all([
-        supabase.from('channels').select('id', { count: 'exact', head: true }),
-        supabase.from('slider_images').select('id', { count: 'exact', head: true }),
-        supabase.from('notifications').select('id', { count: 'exact', head: true }),
-      ]);
-      setStats((s) => ({
-        ...s,
-        channels: ch.count || 0,
-        sliders: sl.count || 0,
-        notifications: un.count || 0,
-      }));
+      try {
+        const [chCount, slCount, notifCount] = await Promise.all([
+          getCountFromServer(collection(db, 'channels')),
+          getCountFromServer(collection(db, 'slider_images')),
+          getCountFromServer(collection(db, 'notifications')),
+        ]);
+        setStats((s) => ({
+          ...s,
+          channels: chCount.data().count,
+          sliders: slCount.data().count,
+          notifications: notifCount.data().count,
+        }));
+      } catch (error) {
+        console.error("Error fetching stats:", error);
+      }
     };
     fetchStats();
   }, []);
@@ -68,6 +73,7 @@ export default function AdminDashboard() {
             { label: 'Tuma Arifa kwa Watumiaji', to: '/admin/notifications', icon: Bell },
             { label: 'Simamia Picha za Slider', to: '/admin/slider', icon: Image },
             { label: 'Angalia Watumiaji', to: '/admin/users', icon: Users },
+            { label: 'Angalia Ripoti za Malipo', to: '/admin/payments', icon: DollarSign },
           ].map((item) => {
             const Icon = item.icon;
             return (

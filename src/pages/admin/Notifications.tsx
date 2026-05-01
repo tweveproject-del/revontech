@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, orderBy, getDocs, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
 import { Bell, Send, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -9,7 +10,7 @@ interface Notification {
   id: string;
   title: string;
   message: string;
-  created_at: string;
+  created_at: any;
 }
 
 export default function AdminNotifications() {
@@ -22,26 +23,44 @@ export default function AdminNotifications() {
   useEffect(() => { fetchNotifications(); }, []);
 
   const fetchNotifications = async () => {
-    const { data } = await supabase.from('notifications').select('*').order('created_at', { ascending: false });
-    setNotifications(data || []);
+    try {
+      const q = query(collection(db, 'notifications'), orderBy('created_at', 'desc'));
+      const snap = await getDocs(q);
+      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+      setNotifications(data);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+    }
   };
 
   const handleSend = async () => {
     if (!title.trim() || !message.trim()) return;
     setSending(true);
-    await supabase.from('notifications').insert({ title: title.trim(), message: message.trim() });
-    setTitle('');
-    setMessage('');
-    setMsg('Arifa imetumwa kwa watumiaji wote!');
-    setTimeout(() => setMsg(''), 3000);
-    await fetchNotifications();
+    try {
+      await addDoc(collection(db, 'notifications'), { 
+        title: title.trim(), 
+        message: message.trim(),
+        created_at: serverTimestamp()
+      });
+      setTitle('');
+      setMessage('');
+      setMsg('Arifa imetumwa kwa watumiaji wote!');
+      setTimeout(() => setMsg(''), 3000);
+      await fetchNotifications();
+    } catch (error) {
+      console.error("Error sending notification:", error);
+    }
     setSending(false);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Futa arifa hii?')) return;
-    await supabase.from('notifications').delete().eq('id', id);
-    fetchNotifications();
+    try {
+      await deleteDoc(doc(db, 'notifications', id));
+      await fetchNotifications();
+    } catch (error) {
+      console.error("Error deleting notification:", error);
+    }
   };
 
   return (
@@ -96,22 +115,25 @@ export default function AdminNotifications() {
           </div>
         ) : (
           <div className="space-y-2">
-            {notifications.map((n) => (
-              <div key={n.id} className="cyber-card rounded-xl p-3 flex items-start gap-3">
-                <div className="flex items-center gap-2 bg-primary/10 p-1.5 rounded-lg flex-shrink-0">
-                  <div className="w-0.5 h-4 bg-primary rounded-full glow-primary" />
-                  <Bell className="w-4 h-4 text-primary" />
+            {notifications.map((n) => {
+              const date = n.created_at?.toDate ? n.created_at.toDate() : new Date(n.created_at);
+              return (
+                <div key={n.id} className="cyber-card rounded-xl p-3 flex items-start gap-3">
+                  <div className="flex items-center gap-2 bg-primary/10 p-1.5 rounded-lg flex-shrink-0">
+                    <div className="w-0.5 h-4 bg-primary rounded-full glow-primary" />
+                    <Bell className="w-4 h-4 text-primary" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-foreground">{n.title}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.message}</p>
+                    <p className="text-xs text-muted-foreground/60 mt-1">{date.toLocaleString()}</p>
+                  </div>
+                  <button onClick={() => handleDelete(n.id)} className="p-1.5 rounded-lg hover:bg-destructive/10 flex-shrink-0">
+                    <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                  </button>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-foreground">{n.title}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.message}</p>
-                  <p className="text-xs text-muted-foreground/60 mt-1">{new Date(n.created_at).toLocaleString()}</p>
-                </div>
-                <button onClick={() => handleDelete(n.id)} className="p-1.5 rounded-lg hover:bg-destructive/10 flex-shrink-0">
-                  <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

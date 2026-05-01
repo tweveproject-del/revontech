@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface SliderImage {
@@ -7,8 +8,6 @@ interface SliderImage {
   img_url: string;
   caption: string | null;
 }
-
-
 
 export default function ChannelSlider() {
   const [slides, setSlides] = useState<SliderImage[]>([]);
@@ -26,8 +25,22 @@ export default function ChannelSlider() {
   }, [slides]);
 
   const fetchSlides = async () => {
-    const { data } = await supabase.from('slider_images').select('*').eq('active', true).order('sort_order');
-    if (data && data.length > 0) setSlides(data);
+    try {
+      const q = query(collection(db, 'slider_images'));
+      const querySnapshot = await getDocs(q);
+      const fetchedSlides: SliderImage[] = [];
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data.active !== false) {
+          fetchedSlides.push({ id: doc.id, ...data } as SliderImage);
+        }
+      });
+      // Sort in JS
+      fetchedSlides.sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0));
+      if (fetchedSlides.length > 0) setSlides(fetchedSlides);
+    } catch (error) {
+      console.error("Error fetching slides:", error);
+    }
   };
 
   if (slides.length === 0) return null;

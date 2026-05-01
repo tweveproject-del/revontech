@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, orderBy, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { uploadToImgBB } from '@/lib/imgbb';
 import AdminLayout from '@/components/AdminLayout';
 import { Plus, Trash2, Edit2, X, Upload, Megaphone } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -28,8 +30,14 @@ export default function AdminAds() {
   useEffect(() => { fetchAds(); }, []);
 
   const fetchAds = async () => {
-    const { data } = await supabase.from('ads').select('*').order('created_at', { ascending: false });
-    setAds((data as Ad[]) || []);
+    try {
+      const q = query(collection(db, 'ads'), orderBy('created_at', 'desc'));
+      const snap = await getDocs(q);
+      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Ad));
+      setAds(data);
+    } catch (error) {
+      console.error("Error fetching ads:", error);
+    }
   };
 
   const openAdd = () => { setEditing(null); setForm(emptyForm); setShowForm(true); };
@@ -43,12 +51,11 @@ export default function AdminAds() {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
-    const ext = file.name.split('.').pop();
-    const path = `ads/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from('channel-images').upload(path, file, { upsert: true });
-    if (!error) {
-      const { data: { publicUrl } } = supabase.storage.from('channel-images').getPublicUrl(path);
-      setForm((f) => ({ ...f, image_url: publicUrl }));
+    try {
+      const url = await uploadToImgBB(file);
+      setForm((f) => ({ ...f, image_url: url }));
+    } catch (error) {
+      console.error("Error uploading ad image:", error);
     }
     setUploading(false);
   };
@@ -59,26 +66,44 @@ export default function AdminAds() {
       image_url: form.image_url,
       link: form.link,
       description: form.description || null,
+      updated_at: serverTimestamp()
     };
-    if (editing) {
-      await supabase.from('ads').update(payload).eq('id', editing.id);
-    } else {
-      await supabase.from('ads').insert(payload);
+
+    try {
+      if (editing) {
+        await updateDoc(doc(db, 'ads', editing.id), payload);
+      } else {
+        await addDoc(collection(db, 'ads'), {
+          ...payload,
+          active: true,
+          created_at: serverTimestamp()
+        });
+      }
+      await fetchAds();
+      setShowForm(false);
+    } catch (error) {
+      console.error("Error saving ad:", error);
     }
-    await fetchAds();
-    setShowForm(false);
     setLoading(false);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Futa tangazo hili?')) return;
-    await supabase.from('ads').delete().eq('id', id);
-    fetchAds();
+    try {
+      await deleteDoc(doc(db, 'ads', id));
+      await fetchAds();
+    } catch (error) {
+      console.error("Error deleting ad:", error);
+    }
   };
 
   const toggleActive = async (ad: Ad) => {
-    await supabase.from('ads').update({ active: !ad.active }).eq('id', ad.id);
-    fetchAds();
+    try {
+      await updateDoc(doc(db, 'ads', ad.id), { active: !ad.active });
+      await fetchAds();
+    } catch (error) {
+      console.error("Error toggling ad status:", error);
+    }
   };
 
   return (
@@ -129,13 +154,12 @@ export default function AdminAds() {
 
       {showForm && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+          <div className="bg-card border border-border rounded-2xl w-full max-md max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-4 border-b border-border sticky top-0 bg-card">
               <h2 className="font-black text-foreground">{editing ? 'Hariri Tangazo' : 'Ongeza Tangazo'}</h2>
               <button onClick={() => setShowForm(false)} className="p-1.5 rounded-lg hover:bg-muted"><X className="w-4 h-4" /></button>
             </div>
             <div className="p-4 space-y-3">
-              {/* Image */}
               <div className="flex flex-col items-center gap-2">
                 <div className="w-full h-36 rounded-xl bg-muted flex items-center justify-center overflow-hidden border border-border">
                   {form.image_url

@@ -1,18 +1,29 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, orderBy, getDocs, updateDoc, doc, addDoc, deleteDoc, where, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
 import { Users, Calendar, CheckCircle, XCircle, Crown, Phone, Search, Plus, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 interface Profile {
-  id: string; user_id: string; display_name: string | null;
-  avatar_url: string | null; plan: string; created_at: string;
-  phone: string | null; is_active: boolean;
+  id: string; 
+  user_id: string; 
+  display_name: string | null;
+  avatar_url: string | null; 
+  plan: string; 
+  created_at: any;
+  phone: string | null; 
+  is_active: boolean;
 }
 
 interface Subscription {
-  id: string; user_id: string; plan: string; status: string;
-  expires_at: string | null; amount: number; created_at: string;
+  id: string; 
+  user_id: string; 
+  plan: string; 
+  status: string;
+  expires_at: any; 
+  amount: number; 
+  created_at: any;
 }
 
 const planLabels: Record<string, string> = { day: 'Siku 1', week: 'Wiki 1', week2: 'Wiki 2', month: 'Mwezi 1', free: 'Bure' };
@@ -33,19 +44,42 @@ export default function AdminUsers() {
   useEffect(() => { fetchAll(); }, []);
 
   const fetchAll = async () => {
-    const [pRes, sRes] = await Promise.all([
-      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-      supabase.from('subscriptions').select('*').order('created_at', { ascending: false }),
-    ]);
-    setProfiles(pRes.data || []);
-    setSubscriptions(sRes.data || []);
+    try {
+      const pSnap = await getDocs(collection(db, 'profiles'));
+      const sSnap = await getDocs(collection(db, 'subscriptions'));
+      
+      const pData = pSnap.docs.map(d => ({ id: d.id, ...d.data() } as Profile));
+      const sData = sSnap.docs.map(d => ({ id: d.id, ...d.data() } as Subscription));
+
+      // Sort in JS to prevent missing field index issues
+      pData.sort((a, b) => {
+        const da = a.created_at?.toDate ? a.created_at.toDate().getTime() : (new Date(a.created_at).getTime() || 0);
+        const dbTime = b.created_at?.toDate ? b.created_at.toDate().getTime() : (new Date(b.created_at).getTime() || 0);
+        return dbTime - da;
+      });
+
+      sData.sort((a, b) => {
+        const da = a.created_at?.toDate ? a.created_at.toDate().getTime() : (new Date(a.created_at).getTime() || 0);
+        const dbTime = b.created_at?.toDate ? b.created_at.toDate().getTime() : (new Date(b.created_at).getTime() || 0);
+        return dbTime - da;
+      });
+      
+      setProfiles(pData);
+      setSubscriptions(sData);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+    }
     setLoading(false);
   };
 
   const toggleActive = async (p: Profile) => {
-    await supabase.from('profiles').update({ is_active: !p.is_active }).eq('user_id', p.user_id);
-    setProfiles((prev) => prev.map((x) => x.user_id === p.user_id ? { ...x, is_active: !p.is_active } : x));
-    if (selected?.user_id === p.user_id) setSelected({ ...selected, is_active: !p.is_active });
+    try {
+      await updateDoc(doc(db, 'profiles', p.id), { is_active: !p.is_active });
+      setProfiles((prev) => prev.map((x) => x.id === p.id ? { ...x, is_active: !p.is_active } : x));
+      if (selected?.id === p.id) setSelected({ ...selected, is_active: !p.is_active });
+    } catch (error) {
+      console.error("Error toggling user status:", error);
+    }
   };
 
   const approveSubscription = async (p: Profile) => {
@@ -53,40 +87,47 @@ export default function AdminUsers() {
     const days = planDays[approvePlan] || 30;
     const now = new Date();
     const expires = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-    await supabase.from('subscriptions').insert({
-      user_id: p.user_id,
-      plan: approvePlan,
-      status: 'active',
-      amount: planAmounts[approvePlan] || 0,
-      starts_at: now.toISOString(),
-      expires_at: expires.toISOString(),
-      phone: p.phone,
-    });
-    await supabase.from('profiles').update({ plan: approvePlan, is_active: true }).eq('user_id', p.user_id);
-    await fetchAll();
+    
+    try {
+      await addDoc(collection(db, 'subscriptions'), {
+        user_id: p.user_id,
+        plan: approvePlan,
+        status: 'active',
+        amount: planAmounts[approvePlan] || 0,
+        starts_at: now.toISOString(),
+        expires_at: expires.toISOString(),
+        phone: p.phone,
+        created_at: serverTimestamp()
+      });
+      
+      await updateDoc(doc(db, 'profiles', p.id), { plan: approvePlan, is_active: true });
+      await fetchAll();
+      toast({ title: 'Success', description: 'Vifurushi imesasishwa!' });
+    } catch (error) {
+      console.error("Error approving subscription:", error);
+    }
     setApproving(null);
   };
   
   const deleteUser = async (p: Profile) => {
-    if (!window.confirm(`JE, UNA UHAKIKA? Mtumiaji huyu na data zake zote (mawasiliano, vifurushi, historia) vitafutwa kabisa na hatua hii haiwezi kutenguliwa.`)) {
+    if (!window.confirm(`JE, UNA UHAKIKA? Data za mtumiaji huyu zitafutwa. Kumbuka kufuta akaunti yake pia kwenye Firebase Auth Console.`)) {
       return;
     }
     
     setDeleting(p.user_id);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-actions?action=delete-user', {
-        method: 'POST',
-        headers: {
-          'x-admin-secret': 'Revon2026'
-        },
-        body: { userId: p.user_id }
-      });
+      // Delete profile
+      await deleteDoc(doc(db, 'profiles', p.id));
       
-      if (error) throw error;
+      // Delete user's subscriptions (simplified, ideally delete all matches)
+      const subsToDelete = subscriptions.filter(s => s.user_id === p.user_id);
+      for (const s of subsToDelete) {
+        await deleteDoc(doc(db, 'subscriptions', s.id));
+      }
       
       toast({
-        title: 'Mtumiaji Amefutwa',
-        description: 'Mtumiaji na data zake zote zimeondolewa kwenye mfumo.',
+        title: 'Mtumiaji Amefutwa (Firestore)',
+        description: 'Data zimeondolewa. Futa pia akaunti yake kwenye Firebase Auth Console.',
         className: 'bg-green-500 text-white font-bold'
       });
       
@@ -109,6 +150,12 @@ export default function AdminUsers() {
     const q = search.toLowerCase();
     return !q || (p.display_name || '').toLowerCase().includes(q) || (p.phone || '').includes(q);
   });
+
+  const formatDate = (val: any) => {
+    if (!val) return '—';
+    const date = val.toDate ? val.toDate() : new Date(val);
+    return date.toLocaleDateString();
+  };
 
   return (
     <AdminLayout>
@@ -155,7 +202,6 @@ export default function AdminUsers() {
             return (
               <div key={p.id} className={`cyber-card rounded-xl p-3 ${!p.is_active ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-3">
-                  {/* Avatar */}
                   <div className="w-10 h-10 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center flex-shrink-0 overflow-hidden">
                     {p.avatar_url ? (
                       <img src={p.avatar_url} alt="" className="w-full h-full object-cover" />
@@ -163,7 +209,6 @@ export default function AdminUsers() {
                       <span className="text-primary font-black text-sm">{(p.display_name || 'U')[0].toUpperCase()}</span>
                     )}
                   </div>
-                  {/* Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-bold text-foreground truncate">{p.display_name || 'Mtumiaji'}</p>
@@ -183,11 +228,10 @@ export default function AdminUsers() {
                       )}
                       <span className="text-[10px] text-muted-foreground">
                         <Calendar className="w-3 h-3 inline mr-0.5" />
-                        {new Date(p.created_at).toLocaleDateString()}
+                        {formatDate(p.created_at)}
                       </span>
                     </div>
                   </div>
-                  {/* Actions */}
                   <div className="flex flex-col items-end gap-2">
                     <button
                       onClick={() => toggleActive(p)}
@@ -201,10 +245,8 @@ export default function AdminUsers() {
                   </div>
                 </div>
 
-                {/* Expanded details */}
                 {selected?.user_id === p.user_id && (
                   <div className="mt-3 pt-3 border-t border-border/50 space-y-3">
-                    {/* Manual Approve */}
                     <div className="bg-primary/5 border border-primary/20 rounded-xl p-3">
                       <p className="text-xs font-black text-primary uppercase tracking-widest mb-2">✅ Idhini Usajili Mkononi</p>
                       <div className="flex gap-2">
@@ -245,7 +287,7 @@ export default function AdminUsers() {
                                 {s.status === 'active' ? 'Hai' : s.status === 'pending' ? 'Inasubiri' : 'Imekwisha'}
                               </span>
                               {s.expires_at && (
-                                <p className="text-[9px] text-muted-foreground mt-0.5">Inaisha: {new Date(s.expires_at).toLocaleDateString()}</p>
+                                <p className="text-[9px] text-muted-foreground mt-0.5">Inaisha: {formatDate(s.expires_at)}</p>
                               )}
                             </div>
                           </div>
@@ -253,9 +295,8 @@ export default function AdminUsers() {
                       </div>
                     )}
                     
-                    {/* Danger Zone */}
                     <div className="pt-3 border-t border-destructive/20 mt-4">
-                      <p className="text-[10px] font-black text-destructive uppercase tracking-widest mb-2">Danger Zone — Kitendo Kisichoweza Kutenguliwa</p>
+                      <p className="text-[10px] font-black text-destructive uppercase tracking-widest mb-2">Danger Zone</p>
                       <button
                         onClick={() => deleteUser(p)}
                         disabled={deleting === p.user_id}

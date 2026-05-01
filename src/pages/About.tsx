@@ -1,15 +1,27 @@
 import { useState, useEffect } from "react";
 import Header from "@/components/Header";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, getDocs, limit, query } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { MessageCircle, Youtube } from "lucide-react";
 
 export default function About() {
   const [settings, setSettings] = useState<{ whatsapp_url: string; youtube_url: string } | null>(null);
 
   useEffect(() => {
-    // @ts-ignore
-    supabase.from('settings').select('*').single().then(({ data }: { data: any }) => setSettings(data));
+    const fetchSettings = async () => {
+      try {
+        const q = query(collection(db, 'settings'), limit(1));
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          setSettings(snap.docs[0].data() as any);
+        }
+      } catch (error) {
+        console.error("Error fetching settings:", error);
+      }
+    };
+    fetchSettings();
   }, []);
+
   return (
     <div className="min-h-screen bg-background text-foreground pb-20">
       <Header />

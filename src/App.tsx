@@ -22,7 +22,9 @@ import AdminNotifications from "./pages/admin/Notifications";
 import AdminAds from "./pages/admin/Ads";
 import AdminPlans from "./pages/admin/Plans";
 import AdminSettings from "./pages/admin/Settings";
+import AdminPayments from "./pages/admin/Payments";
 import About from "./pages/About";
+import Notifications from "./pages/Notifications";
 
 const queryClient = new QueryClient();
 
@@ -40,6 +42,7 @@ const App = () => (
             <Route path="/player/:id" element={<Player />} />
             <Route path="/payment" element={<Payment />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/notifications" element={<Notifications />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/channels" element={<AdminChannels />} />
@@ -50,6 +53,7 @@ const App = () => (
             <Route path="/admin/ads" element={<AdminAds />} />
             <Route path="/admin/plans" element={<AdminPlans />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
+            <Route path="/admin/payments" element={<AdminPayments />} />
             <Route path="/about" element={<About />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

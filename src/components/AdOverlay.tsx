@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { collection, query, where, limit, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { X, ExternalLink } from 'lucide-react';
 
 interface Ad {
@@ -17,15 +18,17 @@ export default function AdOverlay() {
 
   useEffect(() => {
     const fetchAd = async () => {
-      const { data } = await supabase
-        .from('ads')
-        .select('*')
-        .eq('active', true)
-        .limit(10);
-      if (data && data.length > 0) {
-        const random = data[Math.floor(Math.random() * data.length)] as Ad;
-        setAd(random);
-        setVisible(true);
+      try {
+        const q = query(collection(db, 'ads'), where('active', '==', true), limit(10));
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const ads = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          const random = ads[Math.floor(Math.random() * ads.length)] as Ad;
+          setAd(random);
+          setVisible(true);
+        }
+      } catch (error) {
+        console.error("Error fetching ads:", error);
       }
     };
     fetchAd();
