@@ -363,12 +363,7 @@ export default function Player() {
     <div className="fixed inset-0 bg-black z-50 flex flex-col">
       <div className="flex items-center gap-3 px-4 py-3 bg-black/80 backdrop-blur-sm z-10">
         
-        {/* TEMPORARY DEBUG INFO */}
-        <div className="fixed top-16 right-4 bg-black/80 text-[10px] text-green-400 p-2 font-mono z-50 rounded border border-green-500/30">
-          <p>Prem: {String(isPremium)}</p>
-          <p>Admin: {String(isAdmin)}</p>
-          <p>Free: {String(channel?.is_free)}</p>
-        </div>
+
 
         <button onClick={() => { cleanup(); navigate(-1); }} className="p-1.5 rounded-lg bg-primary/20 hover:bg-primary/40 transition-colors">
           <X className="w-5 h-5 text-primary" />
