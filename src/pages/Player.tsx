@@ -202,38 +202,65 @@ export default function Player() {
   });
 
   const fetchChannelAndToken = async () => {
+    console.log("🎬 Fetching channel and token...");
     try {
       let tokenValue = '';
-      if (tweveDb) {
+      
+      // 1. Try local Firestore tokens collection FIRST (Admin Panel control)
+      console.log("📂 Checking local Firestore 'tokens' collection...");
+      try {
+        const tokenSnap = await getDocs(collection(db, 'tokens'));
+        if (!tokenSnap.empty) {
+          const allTokens = tokenSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          allTokens.sort((a: any, b: any) => {
+            const ta = a.updated_at?.toDate ? a.updated_at.toDate().getTime() : (a.updated_at ? new Date(a.updated_at).getTime() : 0);
+            const tb = b.updated_at?.toDate ? b.updated_at.toDate().getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : 0);
+            return tb - ta;
+          });
+          tokenValue = (allTokens[0] as any).value || '';
+          if (tokenValue) console.log("✅ Token found in Firestore (Admin Panel)");
+        }
+      } catch (err) {
+        console.error("❌ Error fetching from Firestore tokens:", err);
+      }
+
+      // 2. Fallback to TweveStream Realtime DB if local is empty
+      if (!tokenValue && tweveDb) {
+        console.log("📡 Falling back to TweveStream RTDB...");
         try {
           const rtdbSnap = await get(ref(tweveDb, 'tokens/global'));
           if (rtdbSnap.exists()) {
             const data = rtdbSnap.val();
             tokenValue = data?.value || '';
+            if (tokenValue) console.log("✅ Token found in RTDB");
           }
-        } catch {}
+        } catch (err) {
+          console.error("❌ Error fetching from RTDB:", err);
+        }
       }
+
+      // 3. Final Hardcoded Fallback (the one you just provided)
       if (!tokenValue) {
-        try {
-          const tokenSnap = await getDocs(collection(db, 'tokens'));
-          if (!tokenSnap.empty) {
-            const allTokens = tokenSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-            allTokens.sort((a: any, b: any) => {
-              const ta = a.updated_at?.toDate ? a.updated_at.toDate().getTime() : (a.updated_at ? new Date(a.updated_at).getTime() : 0);
-              const tb = b.updated_at?.toDate ? b.updated_at.toDate().getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : 0);
-              return tb - ta;
-            });
-            tokenValue = (allTokens[0] as any).value || '';
-          }
-        } catch {}
+        console.log("🛠️ Using provided fallback token...");
+        tokenValue = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJleHAiOjE3Nzc4NDUwMjgsInNpcCI6IjMuMTcyLjUuNDcifQ.snuae7n7AChoZmOaWPh-Pd4RdyC40ZGkbyXi5rmyu1smaFnKHwSaAC4jx_dWPx-06Ed8wEwe7CqvoukqgV_NmA";
       }
-      setToken(tokenValue.trim());
+
+      const trimmedToken = tokenValue.trim();
+      setToken(trimmedToken);
+      console.log("🎫 Final Token Set:", trimmedToken ? "YES" : "NO (EMPTY)");
+
+      console.log(`📺 Fetching channel details for ID: ${id}`);
       const channelSnap = await getDoc(doc(db, 'channels', id!));
       if (channelSnap.exists()) {
         const chData = { id: channelSnap.id, ...channelSnap.data() } as Channel;
         setChannel(chData);
+        console.log("📺 Channel Loaded:", chData.name);
+      } else {
+        console.error("❌ Channel not found in Firestore!");
       }
-    } catch {}
+    } catch (err) {
+      console.error("❌ Critical error in fetchChannelAndToken:", err);
+    }
   };
 
   const cleanup = () => {
