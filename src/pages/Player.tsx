@@ -4,7 +4,7 @@ import { collection, query, where, getDocs, doc, getDoc, onSnapshot } from 'fire
 import { ref, get } from 'firebase/database';
 import { db, tweveDb } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
-import { X, Volume2, VolumeX, Crown, Loader2 } from 'lucide-react';
+import { X, Volume2, VolumeX, Crown, Loader2, Settings, Check } from 'lucide-react';
 
 declare global {
   interface Window { shaka: any; Hls: any; }
@@ -105,6 +105,11 @@ export default function Player() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [isPremium, setIsPremium] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [audioTracks, setAudioTracks] = useState<any[]>([]);
+  const [textTracks, setTextTracks] = useState<any[]>([]);
+  const [currentAudio, setCurrentAudio] = useState<number>(-1);
+  const [currentText, setCurrentText] = useState<number>(-1);
 
   useEffect(() => {
     // Real-time listener for subscriptions
@@ -309,12 +314,19 @@ export default function Player() {
         });
 
         player.addEventListener('error', () => {});
+        
+        player.addEventListener('variantchanged', () => {
+            const tracks = player.getVariantTracks();
+            setAudioTracks(tracks.filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
+        });
 
         const dashUrl = token
           ? `${channel.url}${channel.url.includes('?') ? '&' : '?'}cdntoken=${token}`
           : channel.url;
 
         await player.load(dashUrl);
+        setAudioTracks(player.getVariantTracks().filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
+        setTextTracks(player.getTextTracks());
         video.play().catch(() => {});
 
       } else {
@@ -347,6 +359,8 @@ export default function Player() {
 
           hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
             setLoading(false);
+            setAudioTracks(hls.audioTracks);
+            setTextTracks(hls.subtitleTracks);
             video.play().catch(() => {});
           });
 
@@ -382,45 +396,81 @@ export default function Player() {
         }
         return;
       }
-    } catch {}
+    } catch (err) {
+      console.error("Playback error:", err);
+    }
     setLoading(false);
   };
 
+  const switchAudio = (track: any, index: number) => {
+    if (shakaRef.current) {
+      shakaRef.current.selectVariantTrack(track, true);
+      setCurrentAudio(index);
+    } else if (hlsRef.current) {
+      hlsRef.current.audioTrack = index;
+      setCurrentAudio(index);
+    }
+    setShowSettings(false);
+  };
+
+  const switchText = (track: any, index: number) => {
+    if (shakaRef.current) {
+      if (index === -1) {
+        shakaRef.current.setTextTrackVisibility(false);
+      } else {
+        shakaRef.current.setTextTrackVisibility(true);
+        shakaRef.current.selectTextTrack(track);
+      }
+      setCurrentText(index);
+    } else if (hlsRef.current) {
+      hlsRef.current.subtitleTrack = index;
+      setCurrentText(index);
+    }
+    setShowSettings(false);
+  };
+
   return (
-    <div className="fixed inset-0 bg-black z-50 flex flex-col">
-      <div className="flex items-center gap-3 px-4 py-3 bg-black/80 backdrop-blur-sm z-10">
-        
-
-
-        <button onClick={() => { cleanup(); navigate(-1); }} className="p-1.5 rounded-lg bg-primary/20 hover:bg-primary/40 transition-colors">
+    <div className="fixed inset-0 bg-black z-50 flex flex-col overflow-hidden">
+      {/* Absolute Header to ensure it stays on top */}
+      <div className="absolute top-0 left-0 right-0 flex items-center gap-3 px-4 py-4 bg-gradient-to-b from-black/90 to-transparent z-[100] transition-opacity duration-300">
+        <button onClick={() => { cleanup(); navigate(-1); }} className="p-2 rounded-xl bg-primary/20 hover:bg-primary/40 backdrop-blur-md border border-primary/20 transition-colors">
           <X className="w-5 h-5 text-primary" />
         </button>
         <span className="font-bold text-sm text-white truncate flex-1">
           {channel?.name || '...'}
         </span>
-        <span className="flex items-center gap-1 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
-          <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />
-          LIVE
-        </span>
-        {/* Trial countdown - only for non-free, non-premium channels */}
-        {!isPremium && !isAdmin && !trialDone && channel && channel.is_free !== true && channel.is_free !== 'true' && (
-          <span className="text-xs font-bold text-yellow-400 bg-yellow-400/10 border border-yellow-400/30 px-2 py-0.5 rounded-full">
-            {trialLeft}s
+        
+        <div className="flex items-center gap-2">
+          {/* Language / Settings Button - Always show if video is loaded */}
+          {channel && (
+            <button
+              onClick={() => setShowSettings(!showSettings)}
+              className={`p-2 rounded-xl backdrop-blur-md border transition-all ${showSettings ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20 scale-110' : 'bg-white/10 text-white border-white/10 hover:bg-white/20'}`}
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+          )}
+
+          <span className="flex items-center gap-1 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
+            <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />
+            LIVE
           </span>
-        )}
-        {channel?.is_free && (
-          <span className="text-xs font-black text-primary bg-primary/20 border border-primary/30 px-2 py-0.5 rounded-full">
-            FREE
-          </span>
-        )}
-        <button
-          onClick={() => {
-            if (videoRef.current) { videoRef.current.muted = !videoRef.current.muted; setMuted(!muted); }
-          }}
-          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
-        >
-          {muted ? <VolumeX className="w-4 h-4 text-white" /> : <Volume2 className="w-4 h-4 text-white" />}
-        </button>
+          
+          {!isPremium && !isAdmin && !trialDone && channel && channel.is_free !== true && channel.is_free !== 'true' && (
+            <span className="text-xs font-bold text-yellow-400 bg-yellow-400/10 border border-yellow-400/30 px-2 py-0.5 rounded-full">
+              {trialLeft}s
+            </span>
+          )}
+
+          <button
+            onClick={() => {
+              if (videoRef.current) { videoRef.current.muted = !videoRef.current.muted; setMuted(!muted); }
+            }}
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
+          >
+            {muted ? <VolumeX className="w-4 h-4 text-white" /> : <Volume2 className="w-4 h-4 text-white" />}
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 flex items-center justify-center bg-black relative">
@@ -432,6 +482,67 @@ export default function Player() {
           crossOrigin="anonymous"
           className="w-full h-full max-h-full object-contain"
         />
+
+        {/* Settings Overlay Menu */}
+        {showSettings && (
+          <div className="absolute top-20 right-4 w-64 bg-black/95 backdrop-blur-xl border border-white/20 rounded-3xl p-5 z-[110] shadow-2xl animate-in fade-in zoom-in slide-in-from-top-4 duration-300">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-xs font-black text-primary uppercase tracking-widest">Player Settings</h3>
+              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+            </div>
+            
+            {audioTracks.length > 0 ? (
+              <div className="mb-4">
+                <p className="text-[10px] text-muted-foreground font-bold mb-2 uppercase">Audio Language</p>
+                <div className="space-y-1">
+                  {audioTracks.map((t, i) => (
+                    <button
+                      key={i}
+                      onClick={() => switchAudio(t, i)}
+                      className={`flex items-center justify-between w-full p-2 rounded-lg text-xs font-bold transition-colors ${currentAudio === i || (i === 0 && currentAudio === -1) ? 'bg-primary/20 text-primary' : 'hover:bg-white/5 text-white'}`}
+                    >
+                      {t.name || t.language?.toUpperCase() || `Language ${i + 1}`}
+                      {(currentAudio === i || (i === 0 && currentAudio === -1)) && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mb-4">
+                <p className="text-[10px] text-muted-foreground font-bold mb-2 uppercase">Audio Language</p>
+                <div className="p-2 rounded-lg text-xs font-bold bg-primary/20 text-primary flex items-center justify-between">
+                  DEFAULT AUDIO
+                  <Check className="w-3.5 h-3.5" />
+                </div>
+              </div>
+            )}
+
+            {textTracks.length > 0 && (
+              <div>
+                <p className="text-[10px] text-muted-foreground font-bold mb-2 uppercase">Subtitles</p>
+                <div className="space-y-1">
+                  <button
+                    onClick={() => switchText(null, -1)}
+                    className={`flex items-center justify-between w-full p-2 rounded-lg text-xs font-bold transition-colors ${currentText === -1 ? 'bg-primary/20 text-primary' : 'hover:bg-white/5 text-white'}`}
+                  >
+                    OFF
+                    {currentText === -1 && <Check className="w-3.5 h-3.5" />}
+                  </button>
+                  {textTracks.map((t, i) => (
+                    <button
+                      key={i}
+                      onClick={() => switchText(t, i)}
+                      className={`flex items-center justify-between w-full p-2 rounded-lg text-xs font-bold transition-colors ${currentText === i ? 'bg-primary/20 text-primary' : 'hover:bg-white/5 text-white'}`}
+                    >
+                      {t.language?.toUpperCase() || `Sub ${i + 1}`}
+                      {currentText === i && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

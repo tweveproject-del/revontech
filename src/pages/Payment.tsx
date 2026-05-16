@@ -199,6 +199,11 @@ export default function Payment() {
                 starts_at: now.toISOString(),
                 expires_at: expDate.toISOString()
               });
+
+              await updateDoc(doc(db, 'profiles', user.uid), {
+                plan: selectedPlan.plan_key,
+                is_active: true
+              });
             } else if (payStatus === 'CANCELLED' || payStatus === 'FAILED') {
               clearInterval(pollInterval);
               setStep('failed');

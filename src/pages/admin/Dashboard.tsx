@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { collection, getCountFromServer } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
-import { Tv, Image, Key, Users, Bell, TrendingUp, Megaphone, DollarSign } from 'lucide-react';
+import { Tv, Image, Key, Users, Bell, TrendingUp, Megaphone, DollarSign, MessageCircle } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({ channels: 0, sliders: 0, users: 0, notifications: 0 });
@@ -69,6 +69,7 @@ export default function AdminDashboard() {
           {[
             { label: 'Ongeza Kituo Kipya', to: '/admin/channels', icon: Tv },
             { label: 'Simamia Matangazo (Ads)', to: '/admin/ads', icon: Megaphone },
+            { label: 'WhatsApp Bot (Live)', to: 'https://twevestreambot.onrender.com', icon: MessageCircle, external: true },
             { label: 'Sasisha Token ya Leo', to: '/admin/token', icon: Key },
             { label: 'Tuma Arifa kwa Watumiaji', to: '/admin/notifications', icon: Bell },
             { label: 'Simamia Picha za Slider', to: '/admin/slider', icon: Image },
@@ -76,7 +77,19 @@ export default function AdminDashboard() {
             { label: 'Angalia Ripoti za Malipo', to: '/admin/payments', icon: DollarSign },
           ].map((item) => {
             const Icon = item.icon;
-            return (
+            return item.external ? (
+              <a 
+                key={item.label} 
+                href={item.to} 
+                target="_blank" 
+                rel="noreferrer"
+                className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition-colors"
+              >
+                <Icon className="w-4 h-4 text-primary" />
+                <span className="text-sm text-foreground">{item.label}</span>
+                <span className="ml-auto text-muted-foreground text-[10px] bg-primary/10 px-2 py-0.5 rounded-full">LIVE</span>
+              </a>
+            ) : (
               <Link key={item.to} to={item.to} className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition-colors">
                 <Icon className="w-4 h-4 text-primary" />
                 <span className="text-sm text-foreground">{item.label}</span>

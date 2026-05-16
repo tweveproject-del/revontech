@@ -159,14 +159,26 @@ export default function AdminUsers() {
 
   return (
     <AdminLayout>
-      <div className="flex items-center gap-3 mb-4">
-        <div className="p-2.5 bg-primary/10 rounded-xl">
-          <Users className="w-5 h-5 text-primary" />
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-primary/10 rounded-xl">
+            <Users className="w-5 h-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-base font-black text-foreground">Watumiaji</h1>
+            <p className="text-xs text-muted-foreground">{profiles.length} wote</p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-base font-black text-foreground">Watumiaji</h1>
-          <p className="text-xs text-muted-foreground">{profiles.length} wote</p>
-        </div>
+        
+        <a 
+          href="https://twevestreambot.onrender.com" 
+          target="_blank" 
+          rel="noreferrer"
+          className="flex items-center gap-2 bg-green-500 text-white px-4 py-2.5 rounded-xl font-black text-xs shadow-lg shadow-green-500/20 hover:scale-105 transition-transform"
+        >
+          <Phone className="w-4 h-4" />
+          TUMA BROADCAST
+        </a>
       </div>
 
       {/* Search */}

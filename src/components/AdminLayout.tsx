@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, ChevronRight, CreditCard, Settings, DollarSign
+  LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, ChevronRight, CreditCard, Settings, DollarSign, MessageCircle
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -37,6 +37,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { to: '/admin/token', label: 'Token', icon: Key },
     { to: '/admin/users', label: 'Watumiaji', icon: Users },
     { to: '/admin/notifications', label: 'Arifa', icon: Bell },
+    { to: 'https://twevestreambot.onrender.com', label: 'WhatsApp Bot', icon: MessageCircle, external: true },
     { to: '/admin/settings', label: 'Settings', icon: Settings },
   ];
 
@@ -56,7 +57,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = window.location.pathname === item.to;
-            return (
+            return item.external ? (
+              <a
+                key={item.to}
+                href={item.to}
+                target="_blank"
+                rel="noreferrer"
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors text-muted-foreground hover:text-foreground hover:bg-muted`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {item.label}
+              </a>
+            ) : (
               <Link
                 key={item.to}
                 to={item.to}
