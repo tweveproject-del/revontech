@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { collection, getCountFromServer } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
-import { Tv, Image, Key, Users, Bell, TrendingUp, Megaphone, DollarSign, MessageCircle } from 'lucide-react';
+import { Tv, Image, Key, Users, Bell, TrendingUp, Megaphone, DollarSign } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({ channels: 0, sliders: 0, users: 0, notifications: 0 });
@@ -69,7 +69,6 @@ export default function AdminDashboard() {
           {[
             { label: 'Ongeza Kituo Kipya', to: '/admin/channels', icon: Tv },
             { label: 'Simamia Matangazo (Ads)', to: '/admin/ads', icon: Megaphone },
-            { label: 'WhatsApp Bot (Live)', to: 'https://twevestreambot.onrender.com', icon: MessageCircle, external: true },
             { label: 'Sasisha Token ya Leo', to: '/admin/token', icon: Key },
             { label: 'Tuma Arifa kwa Watumiaji', to: '/admin/notifications', icon: Bell },
             { label: 'Simamia Picha za Slider', to: '/admin/slider', icon: Image },
