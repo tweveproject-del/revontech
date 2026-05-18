@@ -25,7 +25,7 @@ service cloud.firestore {
 
     // Collections that are publicly readable but only admin writable
     match /{collectionName}/{docId} {
-      allow read: if collectionName in ['channels', 'plans', 'ads', 'slider_images', 'settings', 'notifications', 'tokens', 'profiles', 'subscriptions'];
+      allow read: if collectionName in ['channels', 'plans', 'ads', 'slider_images', 'settings', 'notifications', 'tokens'];
       allow write: if isAdmin();
     }
 

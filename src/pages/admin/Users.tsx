@@ -97,6 +97,8 @@ export default function AdminUsers() {
         starts_at: now.toISOString(),
         expires_at: expires.toISOString(),
         phone: p.phone,
+        is_manual: true,
+        gateway: 'manual',
         created_at: serverTimestamp()
       });
       
@@ -169,16 +171,6 @@ export default function AdminUsers() {
             <p className="text-xs text-muted-foreground">{profiles.length} wote</p>
           </div>
         </div>
-        
-        <a 
-          href="https://twevestreambot.onrender.com" 
-          target="_blank" 
-          rel="noreferrer"
-          className="flex items-center gap-2 bg-green-500 text-white px-4 py-2.5 rounded-xl font-black text-xs shadow-lg shadow-green-500/20 hover:scale-105 transition-transform"
-        >
-          <Phone className="w-4 h-4" />
-          TUMA BROADCAST
-        </a>
       </div>
 
       {/* Search */}

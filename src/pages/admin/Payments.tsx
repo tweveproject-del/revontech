@@ -23,15 +23,22 @@ export default function AdminPayments() {
       const data = snapshot.docs.map(doc => {
         const item = doc.data();
         total++;
+        
+        const isManual = item.is_manual === true || item.gateway === 'manual' || (
+          !item.gateway && !item.tran_id && !item.tranID && !item.order_id && !item.palm_order_id && !item.sonic_order_id
+        );
+
         if (item.status === 'active') {
           active++;
-          revenue += (item.amount || 0);
+          if (!isManual) {
+            revenue += (item.amount || 0);
+          }
         } else if (item.status === 'pending') {
           pending++;
         } else if (item.status === 'failed') {
           failed++;
         }
-        return { id: doc.id, ...item };
+        return { id: doc.id, ...item, isManual };
       });
 
       setStats({ revenue, active, pending, failed, total });
@@ -133,7 +140,12 @@ export default function AdminPayments() {
             <div className="flex justify-between items-start">
               <div>
                 <p className="font-bold text-sm text-foreground">{payment.phone || 'Namba Haijulikani'}</p>
-                <p className="text-xs text-muted-foreground">Kifurushi: <span className="font-bold text-primary">{payment.plan || 'N/A'}</span></p>
+                <p className="text-xs text-muted-foreground">
+                  Kifurushi: <span className="font-bold text-primary">{payment.plan || 'N/A'}</span>
+                  {payment.isManual && (
+                    <span className="ml-2 bg-yellow-500/10 text-yellow-500 border border-yellow-500/20 px-1.5 py-0.5 rounded text-[9px] font-black uppercase">Manual</span>
+                  )}
+                </p>
               </div>
               <div className="text-right">
                 <p className="font-black text-foreground">TZS {formatPrice(payment.amount || 0)}</p>

@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { collection, query, getDocs, addDoc, serverTimestamp, doc, onSnapshot, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import Header from '@/components/Header';
-import { Check, Zap, Crown, Calendar, Clock, Loader2, Phone, Star, Lock } from 'lucide-react';
+import { Check, Zap, Crown, Calendar, Clock, Loader2, Phone, Star, Lock, AlertTriangle } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -35,6 +35,7 @@ type Step = 'select' | 'phone' | 'waiting' | 'success' | 'failed';
 export default function Payment() {
   const navigate = useNavigate();
   const { user, profile, refreshProfile } = useAuth();
+  const activeInterval = useRef<any>(null);
   const [plans, setPlans] = useState<DBPlan[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [phone, setPhone] = useState((profile as any)?.phone || '');
@@ -44,7 +45,15 @@ export default function Payment() {
   const [error, setError] = useState('');
   const [plansLoading, setPlansLoading] = useState(true);
 
-  const [settings, setSettings] = useState({ zenoApiKey: '', fastLipaToken: '' });
+  const [settings, setSettings] = useState({ 
+    zenoApiKey: '', 
+    fastLipaToken: '',
+    palmpesaToken: '',
+    palmpesaUserId: '',
+    sonicpesaApiKey: '',
+    sonicpesaSecretKey: '',
+    activeGateway: 'fastlipa'
+  });
 
   useEffect(() => {
     const fetchPlansAndSettings = async () => {
@@ -65,9 +74,15 @@ export default function Payment() {
         const docRef = doc(db, 'settings', 'general_settings');
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
+          const data = docSnap.data();
           setSettings({ 
-            zenoApiKey: docSnap.data().zeno_api_key || '',
-            fastLipaToken: docSnap.data().fastlipa_token || ''
+            zenoApiKey: data.zeno_api_key || '',
+            fastLipaToken: data.fastlipa_token || '',
+            palmpesaToken: data.palmpesa_token || '',
+            palmpesaUserId: data.palmpesa_user_id || '',
+            sonicpesaApiKey: data.sonicpesa_api_key || '',
+            sonicpesaSecretKey: data.sonicpesa_secret_key || '',
+            activeGateway: data.active_gateway || 'fastlipa'
           });
         }
       } catch (err) {
@@ -94,6 +109,14 @@ export default function Payment() {
 
   const network = detectNetwork(phone);
 
+  useEffect(() => {
+    return () => {
+      if (activeInterval.current) {
+        clearInterval(activeInterval.current);
+      }
+    };
+  }, []);
+
   const handleProceed = () => {
     if (!user) { navigate('/login'); return; }
     if (!selected) return;
@@ -101,7 +124,20 @@ export default function Payment() {
     setError('');
   };
 
+  const handleCancel = () => {
+    if (activeInterval.current) {
+      clearInterval(activeInterval.current);
+      activeInterval.current = null;
+    }
+    setStep('select');
+  };
+
   const handlePay = async () => {
+    if (activeInterval.current) {
+      clearInterval(activeInterval.current);
+      activeInterval.current = null;
+    }
+
     if (!phone.trim()) { setError('Tafadhali weka namba ya simu'); return; }
     const cleaned = phone.trim().replace(/\D/g, '');
     if (!cleaned.match(/^0[67]\d{8}$/)) {
@@ -129,9 +165,46 @@ export default function Payment() {
       setOrderId(subRef.id);
       setStep('waiting');
 
-      // Initiate Auto Payment (FastLipa)
+      // Initiate Auto Payment (PalmPesa, FastLipa or SonicPesa)
       let tranID = '';
-      if (settings.fastLipaToken) {
+      let palmPesaOrderId = '';
+      let sonicPesaOrderId = '';
+
+      if (settings.activeGateway === 'palmpesa' && settings.palmpesaToken) {
+        try {
+          const res = await fetch('/api/palmpesa/api/palmpesa/initiate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': `Bearer ${settings.palmpesaToken}`
+            },
+            body: JSON.stringify({
+              name: profile?.display_name || user?.displayName || "RevonTech User",
+              email: profile?.email || user?.email || "user@revontech.com",
+              phone: cleaned,
+              amount: selectedPlan.amount,
+              transaction_id: orderId,
+              address: "Dar es Salaam",
+              postcode: "11111",
+              callback_url: "https://revontv.com/webhook"
+            })
+          });
+          const apiData = await res.json();
+          console.log("PalmPesa initiation response:", apiData);
+          if (apiData.order_id) {
+            palmPesaOrderId = apiData.order_id;
+            console.log("PalmPesa initiated successfully, order_id:", palmPesaOrderId);
+            await updateDoc(doc(db, 'subscriptions', subRef.id), {
+              palm_order_id: palmPesaOrderId
+            });
+          } else {
+            console.error("PalmPesa initiation error:", apiData);
+          }
+        } catch (apiErr) {
+          console.error("PalmPesa API Error:", apiErr);
+        }
+      } else if (settings.activeGateway === 'fastlipa' && settings.fastLipaToken) {
         try {
           const zeroPhone = cleaned.startsWith('255') ? '0' + cleaned.substring(3) : cleaned;
           const res = await fetch('/api/fastlipa/api/create-transaction', {
@@ -158,19 +231,141 @@ export default function Payment() {
         } catch (apiErr) {
           console.error("Payment API Error:", apiErr);
         }
+      } else if (settings.activeGateway === 'sonicpesa' && settings.sonicpesaApiKey) {
+        try {
+          let intlPhone = cleaned;
+          if (intlPhone.startsWith('0')) {
+            intlPhone = '255' + intlPhone.substring(1);
+          } else if (!intlPhone.startsWith('255')) {
+            intlPhone = '255' + intlPhone;
+          }
+
+          const res = await fetch('/api/sonicpesa/payment/create_order', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-API-KEY': settings.sonicpesaApiKey,
+              'X-SECRET-KEY': settings.sonicpesaSecretKey
+            },
+            body: JSON.stringify({
+              buyer_email: profile?.email || user?.email || "customer@revontv.com",
+              buyer_name: profile?.display_name || user?.displayName || "RevonTech Customer",
+              buyer_phone: intlPhone,
+              amount: selectedPlan.amount,
+              currency: "TZS"
+            })
+          });
+          const apiData = await res.json();
+          console.log("SonicPesa initiation response:", apiData);
+          
+          const order_id = apiData.order_id || apiData.data?.order_id || apiData.data?.[0]?.order_id;
+          if (order_id) {
+            sonicPesaOrderId = order_id;
+            console.log("SonicPesa initiated successfully, order_id:", sonicPesaOrderId);
+            await updateDoc(doc(db, 'subscriptions', subRef.id), {
+              sonic_order_id: sonicPesaOrderId
+            });
+          } else {
+            console.error("SonicPesa initiation error:", apiData);
+          }
+        } catch (apiErr) {
+          console.error("SonicPesa API Error:", apiErr);
+        }
       }
 
-      // Automatically poll status from FastLipa
+      // Automatically poll status from PalmPesa or FastLipa
       let pollCount = 0;
+      let unsub: (() => void) | null = null;
+      
       const pollInterval = setInterval(async () => {
         pollCount++;
-        if (pollCount > 60) { // 60 seconds timeout
+        if (pollCount > 120) { // 10 minutes timeout (120 * 5 seconds = 600 seconds)
           clearInterval(pollInterval);
+          activeInterval.current = null;
+          if (unsub) unsub();
           setStep('failed');
           return;
         }
 
-        if (settings.fastLipaToken && tranID) {
+        if (settings.activeGateway === 'palmpesa' && settings.palmpesaToken) {
+          try {
+            const res = await fetch('/api/palmpesa/api/order-status', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'Authorization': `Bearer ${settings.palmpesaToken}`
+              },
+              body: JSON.stringify({
+                order_id: palmPesaOrderId,
+                reference: orderId
+              })
+            });
+            const data = await res.json();
+            console.log("PalmPesa Polling Status Response:", data);
+            
+            const record = data?.data?.[0] || data?.data || {};
+            const payStatus = (record.payment_status || data?.payment_status || data?.status || '').toUpperCase();
+            
+            console.log("PalmPesa payment status:", payStatus);
+            
+            if (payStatus === 'COMPLETED' || payStatus === 'SUCCESS') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+
+              const now = new Date();
+              const expDate = new Date();
+              let days = selectedPlan.duration_days;
+              
+              if (!days) {
+                // Smart Swahili & English plan key parsing fallback if duration_days is missing
+                const key = (selectedPlan.plan_key || '').toLowerCase();
+                if (key.includes('day') || key.includes('siku')) days = 1;
+                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
+                else if (key.includes('week') || key.includes('wiki')) days = 7;
+                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
+                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
+                else days = 30; // default
+              }
+              
+              expDate.setDate(now.getDate() + days);
+
+              try {
+                // Await both database writes to confirm completion
+                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
+                  status: 'active',
+                  starts_at: now.toISOString(),
+                  expires_at: expDate.toISOString()
+                });
+
+                await updateDoc(doc(db, 'profiles', user.uid), {
+                  plan: selectedPlan.plan_key,
+                  is_active: true
+                });
+
+                // Refresh profile with new premium data
+                await refreshProfile();
+                
+                // Show success screen
+                setStep('success');
+              } catch (writeErr) {
+                console.error("Error granting premium plan:", writeErr);
+                // Fallback to still transition UI
+                refreshProfile();
+                setStep('success');
+              }
+            } else if (payStatus === 'CANCELLED' || payStatus === 'FAILED') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+              setStep('failed');
+            }
+          } catch (e) {
+            console.error("PalmPesa Polling Error:", e);
+          }
+        } else if (settings.activeGateway === 'fastlipa' && settings.fastLipaToken && tranID) {
           try {
             const res = await fetch(`/api/fastlipa/api/status-transaction?tranid=${tranID}`, {
               method: 'GET',
@@ -186,46 +381,160 @@ export default function Payment() {
             
             if (payStatus === 'COMPLETED' || payStatus === 'SUCCESS') {
               clearInterval(pollInterval);
-              // Calculate expiration date
+              activeInterval.current = null;
+              if (unsub) unsub();
+
               const now = new Date();
-              let expDate = new Date();
-              if (selectedPlan.plan_key === 'day') expDate.setDate(now.getDate() + 1);
-              else if (selectedPlan.plan_key === 'week') expDate.setDate(now.getDate() + 7);
-              else if (selectedPlan.plan_key === 'week2') expDate.setDate(now.getDate() + 14);
-              else if (selectedPlan.plan_key === 'month') expDate.setMonth(now.getMonth() + 1);
+              const expDate = new Date();
+              let days = selectedPlan.duration_days;
+              
+              if (!days) {
+                // Smart Swahili & English plan key parsing fallback if duration_days is missing
+                const key = (selectedPlan.plan_key || '').toLowerCase();
+                if (key.includes('day') || key.includes('siku')) days = 1;
+                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
+                else if (key.includes('week') || key.includes('wiki')) days = 7;
+                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
+                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
+                else days = 30; // default
+              }
+              
+              expDate.setDate(now.getDate() + days);
 
-              await updateDoc(doc(db, 'subscriptions', subRef.id), { 
-                status: 'active',
-                starts_at: now.toISOString(),
-                expires_at: expDate.toISOString()
-              });
+              try {
+                // Await both database writes to confirm completion
+                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
+                  status: 'active',
+                  starts_at: now.toISOString(),
+                  expires_at: expDate.toISOString()
+                });
 
-              await updateDoc(doc(db, 'profiles', user.uid), {
-                plan: selectedPlan.plan_key,
-                is_active: true
-              });
+                await updateDoc(doc(db, 'profiles', user.uid), {
+                  plan: selectedPlan.plan_key,
+                  is_active: true
+                });
+
+                // Refresh profile with new premium data
+                await refreshProfile();
+                
+                // Show success screen
+                setStep('success');
+              } catch (writeErr) {
+                console.error("Error granting premium plan:", writeErr);
+                // Fallback to still transition UI
+                refreshProfile();
+                setStep('success');
+              }
             } else if (payStatus === 'CANCELLED' || payStatus === 'FAILED') {
               clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
               setStep('failed');
             }
           } catch (e) {
             console.error("Polling Error:", e);
           }
+        } else if (settings.activeGateway === 'sonicpesa' && settings.sonicpesaApiKey && sonicPesaOrderId) {
+          try {
+            const res = await fetch('/api/sonicpesa/payment/order_status', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-API-KEY': settings.sonicpesaApiKey,
+                'X-SECRET-KEY': settings.sonicpesaSecretKey
+              },
+              body: JSON.stringify({
+                order_id: sonicPesaOrderId
+              })
+            });
+            const data = await res.json();
+            console.log("SonicPesa Polling Status Response:", data);
+            
+            const payStatus = (
+              data?.payment_status || 
+              data?.data?.payment_status || 
+              data?.transaction?.payment_status || 
+              data?.data?.status || 
+              data?.transaction?.status || 
+              ''
+            ).toUpperCase();
+            console.log("SonicPesa payment status:", payStatus);
+            
+            if (payStatus === 'SUCCESS') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+
+              const now = new Date();
+              const expDate = new Date();
+              let days = selectedPlan.duration_days;
+              
+              if (!days) {
+                // Smart Swahili & English plan key parsing fallback if duration_days is missing
+                const key = (selectedPlan.plan_key || '').toLowerCase();
+                if (key.includes('day') || key.includes('siku')) days = 1;
+                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
+                else if (key.includes('week') || key.includes('wiki')) days = 7;
+                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
+                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
+                else days = 30; // default
+              }
+              
+              expDate.setDate(now.getDate() + days);
+
+              try {
+                // Await both database writes to confirm completion
+                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
+                  status: 'active',
+                  starts_at: now.toISOString(),
+                  expires_at: expDate.toISOString()
+                });
+
+                await updateDoc(doc(db, 'profiles', user.uid), {
+                  plan: selectedPlan.plan_key,
+                  is_active: true
+                });
+
+                // Refresh profile with new premium data
+                await refreshProfile();
+                
+                // Show success screen
+                setStep('success');
+              } catch (writeErr) {
+                console.error("Error granting premium plan:", writeErr);
+                // Fallback to still transition UI
+                refreshProfile();
+                setStep('success');
+              }
+            } else if (payStatus === 'CANCELLED' || payStatus === 'USERCANCELLED' || payStatus === 'REJECTED' || payStatus === 'FAILED') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+              setStep('failed');
+            }
+          } catch (e) {
+            console.error("SonicPesa Polling Error:", e);
+          }
         }
       }, 5000); // Check every 5 seconds
       
+      activeInterval.current = pollInterval;
+
       // Also listen to Firestore in case Admin approves manually or webhook hits
-      const unsub = onSnapshot(doc(db, 'subscriptions', subRef.id), (docSnap) => {
+      unsub = onSnapshot(doc(db, 'subscriptions', subRef.id), (docSnap) => {
         const data = docSnap.data();
         if (data?.status === 'active') {
           clearInterval(pollInterval);
+          activeInterval.current = null;
+          if (unsub) unsub();
           setStep('success');
           refreshProfile();
-          unsub();
         } else if (data?.status === 'failed') {
           clearInterval(pollInterval);
+          activeInterval.current = null;
+          if (unsub) unsub();
           setStep('failed');
-          unsub();
         }
       });
 
@@ -279,7 +588,7 @@ export default function Payment() {
           </div>
         </div>
         <h2 className="text-2xl font-black text-foreground mb-1">Kamilisha Malipo</h2>
-        <p className="text-muted-foreground text-center text-sm mb-6">Tafadhali angalia simu yako na uweke PIN kuthibitisha malipo.</p>
+        <p className="text-muted-foreground text-center text-sm mb-6 font-medium">Tafadhali angalia simu yako na uweke PIN kuthibitisha malipo.</p>
         
         <div className="w-full max-w-sm cyber-card rounded-2xl p-5 mb-6 text-left border-primary/30">
           <div className="mb-4">
@@ -294,17 +603,34 @@ export default function Payment() {
             <p className="text-sm font-bold text-foreground">Weka PIN kwenye simu yako kuthibitisha malipo.</p>
             <p className="text-xs text-muted-foreground mt-1">Ombi la malipo (USSD Push) limetumwa kwenye namba <b>{phone}</b></p>
           </div>
-          <div className="space-y-3">
-             <div className="flex items-center gap-2 text-xs text-green-400">
+          <div className="space-y-3 mb-4">
+             <div className="flex items-center gap-2 text-xs text-green-400 font-semibold">
                <Check className="w-4 h-4" /> Mfumo unasubiri malipo yako...
              </div>
              <div className="flex items-center gap-2 text-xs text-yellow-400 font-bold">
                <Loader2 className="w-4 h-4 animate-spin" /> Inatafuta majibu (Polling)...
              </div>
           </div>
+
+          {/* Resend button */}
+          <button 
+            onClick={handlePay}
+            disabled={loading}
+            className="w-full py-3 rounded-xl bg-primary/10 border border-primary/30 hover:bg-primary/20 text-primary font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" /> Inatuma tena...
+              </>
+            ) : (
+              <>
+                🔄 Resend USSD Push (Tuma Tena)
+              </>
+            )}
+          </button>
         </div>
         
-        <button onClick={() => setStep('select')} className="text-muted-foreground text-sm hover:underline">Ghairi Malipo</button>
+        <button onClick={handleCancel} className="text-muted-foreground text-sm hover:underline font-semibold">Ghairi Malipo (Cancel)</button>
       </div>
     </div>
   );

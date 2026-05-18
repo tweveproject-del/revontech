@@ -54,8 +54,15 @@ export default function Profile() {
         if (activeSubs.length > 0) {
           // Sort descending by expires_at or created_at
           activeSubs.sort((a, b) => {
-            const timeA = a.expires_at?.toMillis() || 0;
-            const timeB = b.expires_at?.toMillis() || 0;
+            const getTime = (val: any) => {
+              if (!val) return 0;
+              if (typeof val.toMillis === 'function') return val.toMillis();
+              if (typeof val.toDate === 'function') return val.toDate().getTime();
+              if (val instanceof Date) return val.getTime();
+              return new Date(val).getTime() || 0;
+            };
+            const timeA = getTime(a.expires_at);
+            const timeB = getTime(b.expires_at);
             return timeB - timeA;
           });
           setSubscription(activeSubs[0]);

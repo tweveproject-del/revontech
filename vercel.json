@@ -5,6 +5,14 @@
       "destination": "https://api.fastlipa.com/:match*"
     },
     {
+      "source": "/api/palmpesa/:match*",
+      "destination": "https://palmpesa.drmlelwa.co.tz/:match*"
+    },
+    {
+      "source": "/api/sonicpesa/:match*",
+      "destination": "https://api.sonicpesa.com/api/v1/:match*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -16,6 +16,16 @@ export default defineConfig(({ mode }) => ({
         target: 'https://api.fastlipa.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/fastlipa/, '')
+      },
+      '/api/palmpesa': {
+        target: 'https://palmpesa.drmlelwa.co.tz',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/palmpesa/, '')
+      },
+      '/api/sonicpesa': {
+        target: 'https://api.sonicpesa.com/api/v1',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/sonicpesa/, '')
       }
     }
   },
