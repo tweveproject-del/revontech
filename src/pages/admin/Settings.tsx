@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/components/ui/use-toast";
-import { Save, AlertCircle, RefreshCw } from "lucide-react";
+import { Save, AlertCircle, RefreshCw, Upload } from "lucide-react";
+import { uploadToImgBB } from "@/lib/imgbb";
 
 export default function Settings() {
   const [whatsapp, setWhatsapp] = useState("");
@@ -14,6 +15,27 @@ export default function Settings() {
   const [sonicpesaApiKey, setSonicpesaApiKey] = useState("");
   const [sonicpesaSecretKey, setSonicpesaSecretKey] = useState("");
   const [activeGateway, setActiveGateway] = useState("fastlipa");
+  
+  // App Version Control States
+  const [versionCode, setVersionCode] = useState<string | number>("");
+  const [versionName, setVersionName] = useState("");
+  const [updateUrl, setUpdateUrl] = useState("");
+  const [forceUpdate, setForceUpdate] = useState(false);
+  const [updateNotes, setUpdateNotes] = useState("");
+
+  // OneSignal Push Notification States
+  const [onesignalAppId, setOnesignalAppId] = useState("");
+  const [onesignalRestApiKey, setOnesignalRestApiKey] = useState("");
+
+  // App Download Page States
+  const [appDescription, setAppDescription] = useState("");
+  const [appSize, setAppSize] = useState("15 MB");
+  const [appDownloadsCount, setAppDownloadsCount] = useState("50K+");
+  const [appRating, setAppRating] = useState("4.9");
+  const [appReviewsCount, setAppReviewsCount] = useState("1,250");
+  const [appDownloadUrl, setAppDownloadUrl] = useState("");
+  const [appPreviews, setAppPreviews] = useState<string[]>([]);
+
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
@@ -38,6 +60,20 @@ export default function Settings() {
         setSonicpesaApiKey(data.sonicpesa_api_key || "");
         setSonicpesaSecretKey(data.sonicpesa_secret_key || "");
         setActiveGateway(data.active_gateway || "fastlipa");
+        setVersionCode(data.latest_version_code !== undefined ? data.latest_version_code : "");
+        setVersionName(data.latest_version_name || "");
+        setUpdateUrl(data.update_url || "");
+        setForceUpdate(!!data.force_update);
+        setUpdateNotes(data.update_notes || "");
+        setOnesignalAppId(data.onesignal_app_id || "");
+        setOnesignalRestApiKey(data.onesignal_rest_api_key || "");
+        setAppDescription(data.app_description || "");
+        setAppSize(data.app_size || "15 MB");
+        setAppDownloadsCount(data.app_downloads_count || "50K+");
+        setAppRating(data.app_rating || "4.9");
+        setAppReviewsCount(data.app_reviews_count || "1,250");
+        setAppDownloadUrl(data.app_download_url || "");
+        setAppPreviews(data.app_previews || []);
       }
     } catch (err: any) {
       console.error(err);
@@ -64,6 +100,20 @@ export default function Settings() {
         sonicpesa_api_key: sonicpesaApiKey,
         sonicpesa_secret_key: sonicpesaSecretKey,
         active_gateway: activeGateway,
+        latest_version_code: versionCode !== "" ? Number(versionCode) : 0,
+        latest_version_name: versionName,
+        update_url: updateUrl,
+        force_update: forceUpdate,
+        update_notes: updateNotes,
+        onesignal_app_id: onesignalAppId,
+        onesignal_rest_api_key: onesignalRestApiKey,
+        app_description: appDescription,
+        app_size: appSize,
+        app_downloads_count: appDownloadsCount,
+        app_rating: appRating,
+        app_reviews_count: appReviewsCount,
+        app_download_url: appDownloadUrl,
+        app_previews: appPreviews,
         updated_at: new Date().toISOString()
       };
 
@@ -231,6 +281,272 @@ export default function Settings() {
               <p className="font-bold uppercase tracking-wider">Note</p>
               <p className="opacity-80">These URLs appear instantly in the user's slide menu. Only full URLs starting with https:// are accepted.</p>
             </div>
+          </div>
+        </div>
+
+        <div className="bg-card w-full p-6 rounded-2xl border border-border shadow-sm space-y-6">
+          <div className="border-b border-border pb-4">
+            <h2 className="text-lg font-black text-foreground">App Version Control</h2>
+            <p className="text-xs text-muted-foreground">Manage Android app updates, mandatory checks, and change logs.</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">Latest Version Code</label>
+              <input
+                type="number"
+                value={versionCode}
+                onChange={(e) => setVersionCode(e.target.value)}
+                placeholder="e.g., 2"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Must be an integer (e.g., 2) matching the Android versionCode.</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">Latest Version Name</label>
+              <input
+                type="text"
+                value={versionName}
+                onChange={(e) => setVersionName(e.target.value)}
+                placeholder="e.g., 1.1.0"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">User friendly display name of the version (e.g., 1.1.0).</p>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-foreground mb-1 block">Update Download URL</label>
+            <input
+              type="url"
+              value={updateUrl}
+              onChange={(e) => setUpdateUrl(e.target.value)}
+              placeholder="https://revontv.com/RevonTV_debug.apk"
+              className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
+            />
+            <p className="text-xs text-muted-foreground mt-1">URL where the user is redirected to download the new version.</p>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-foreground mb-1 block">Update Description / Changelog</label>
+            <textarea
+              value={updateNotes}
+              onChange={(e) => setUpdateNotes(e.target.value)}
+              placeholder="e.g., Maboresho ya kicheza video na kurekebisha malipo ya SonicPesa."
+              rows={3}
+              className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors resize-none"
+            />
+            <p className="text-xs text-muted-foreground mt-1">Describe the main changes in this update (e.g., in Swahili or English).</p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              id="force_update"
+              checked={forceUpdate}
+              onChange={(e) => setForceUpdate(e.target.checked)}
+              className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+            />
+            <label htmlFor="force_update" className="text-sm font-bold text-foreground select-none cursor-pointer">
+              Force Update (Mandatory)
+            </label>
+          </div>
+        </div>
+
+        <div className="bg-card w-full p-6 rounded-2xl border border-border shadow-sm space-y-6">
+          <div className="border-b border-border pb-4">
+            <h2 className="text-lg font-black text-foreground">OneSignal Push Notifications</h2>
+            <p className="text-xs text-muted-foreground">Configure OneSignal credentials to enable push notifications when sending alerts from the admin panel.</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">OneSignal App ID</label>
+              <input
+                type="text"
+                value={onesignalAppId}
+                onChange={(e) => setOnesignalAppId(e.target.value)}
+                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Found in OneSignal Dashboard → Settings → Keys & IDs.</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">OneSignal REST API Key</label>
+              <input
+                type="password"
+                value={onesignalRestApiKey}
+                onChange={(e) => setOnesignalRestApiKey(e.target.value)}
+                placeholder="Weka REST API Key..."
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Used to authorize sending push notifications from the admin panel.</p>
+            </div>
+          </div>
+
+          <div className="bg-blue-500/10 border border-blue-500/20 text-blue-500 p-4 rounded-xl flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold uppercase tracking-wider">Note</p>
+              <p className="opacity-80">The App ID is also used by the Android app to register devices for push notifications. The REST API Key is used only on the admin panel to send notifications.</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-card w-full p-6 rounded-2xl border border-border shadow-sm space-y-6">
+          <div className="border-b border-border pb-4">
+            <h2 className="text-lg font-black text-foreground">App Download Page Settings</h2>
+            <p className="text-xs text-muted-foreground">Customize the information shown on the APK download page (/app).</p>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-foreground mb-1 block">App Description</label>
+            <textarea
+              value={appDescription}
+              onChange={(e) => setAppDescription(e.target.value)}
+              placeholder="Pata burudani ya vipindi vya TV, Mpira wa miguu LIVE, na filamu kwa Kiswahili na Kiingereza..."
+              rows={4}
+              className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors resize-none"
+            />
+            <p className="text-xs text-muted-foreground mt-1">Brief summary of the app showcased on the Play Store replica download page.</p>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-foreground mb-1 block">App Download URL</label>
+            <input
+              type="url"
+              value={appDownloadUrl}
+              onChange={(e) => setAppDownloadUrl(e.target.value)}
+              placeholder="https://revontv.com/RevonTV_debug.apk"
+              className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
+            />
+            <p className="text-xs text-muted-foreground mt-1">Dedicated download link for the APK download page (/app).</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">App Size (MB)</label>
+              <input
+                type="text"
+                value={appSize}
+                onChange={(e) => setAppSize(e.target.value)}
+                placeholder="e.g., 15 MB"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Shown in the details bar (e.g. '15 MB').</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">Downloads Count</label>
+              <input
+                type="text"
+                value={appDownloadsCount}
+                onChange={(e) => setAppDownloadsCount(e.target.value)}
+                placeholder="e.g., 50K+"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Shown in the details bar (e.g. '50K+').</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">Rating Score</label>
+              <input
+                type="text"
+                value={appRating}
+                onChange={(e) => setAppRating(e.target.value)}
+                placeholder="e.g., 4.9"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Review average score (e.g. '4.9').</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">Total Reviews Count</label>
+              <input
+                type="text"
+                value={appReviewsCount}
+                onChange={(e) => setAppReviewsCount(e.target.value)}
+                placeholder="e.g., 1,250"
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Total reviews count text (e.g. '1,250').</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-4 border-t border-border">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-bold text-foreground">App Preview Screenshots (URLs)</label>
+              <button
+                type="button"
+                onClick={() => setAppPreviews([...appPreviews, ""])}
+                className="text-xs bg-primary/10 hover:bg-primary/20 text-primary font-bold px-3 py-1.5 rounded-lg transition-colors"
+              >
+                + Add Preview Image URL
+              </button>
+            </div>
+            
+            {appPreviews.length === 0 ? (
+              <p className="text-xs text-muted-foreground italic">No custom preview images added. Standard mock frames will be displayed on /app page.</p>
+            ) : (
+              <div className="space-y-2">
+                {appPreviews.map((url, index) => (
+                  <div key={index} className="flex gap-2 items-center">
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => {
+                        const updated = [...appPreviews];
+                        updated[index] = e.target.value;
+                        setAppPreviews(updated);
+                      }}
+                      placeholder="https://example.com/screenshot.png"
+                      className="flex-1 bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
+                    />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      id={`preview-upload-${index}`}
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const uploadedUrl = await uploadToImgBB(file);
+                          const updated = [...appPreviews];
+                          updated[index] = uploadedUrl;
+                          setAppPreviews(updated);
+                          toast({ title: 'Success', description: 'Image uploaded successfully!', className: 'bg-green-500 text-white' });
+                        } catch (error: any) {
+                          toast({ title: 'Upload Failed', description: error.message, variant: 'destructive' });
+                        }
+                      }}
+                    />
+                    <label
+                      htmlFor={`preview-upload-${index}`}
+                      className="bg-primary/10 hover:bg-primary/20 text-primary font-bold px-3 py-3 rounded-xl transition-colors text-xs cursor-pointer flex items-center justify-center"
+                      title="Upload Image"
+                    >
+                      <Upload className="w-4 h-4" />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = appPreviews.filter((_, i) => i !== index);
+                        setAppPreviews(updated);
+                      }}
+                      className="bg-red-500/10 hover:bg-red-500/20 text-red-500 font-bold px-3 py-3 rounded-xl transition-colors text-xs"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Provide direct image URLs for screenshots. They will be framed beautifully in smartphone bezels on /app.</p>
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, query, orderBy, getDocs, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, getDocs, addDoc, deleteDoc, doc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
 import { Bell, Send, Trash2 } from 'lucide-react';
@@ -37,11 +37,41 @@ export default function AdminNotifications() {
     if (!title.trim() || !message.trim()) return;
     setSending(true);
     try {
+      // 1. Save notification to Firestore
       await addDoc(collection(db, 'notifications'), { 
         title: title.trim(), 
         message: message.trim(),
         created_at: serverTimestamp()
       });
+
+      // 2. Send push notification via OneSignal
+      try {
+        const settingsRef = doc(db, 'settings', 'general_settings');
+        const settingsSnap = await getDoc(settingsRef);
+        if (settingsSnap.exists()) {
+          const s = settingsSnap.data();
+          const appId = s.onesignal_app_id;
+          const restApiKey = s.onesignal_rest_api_key;
+          if (appId && restApiKey) {
+            await fetch('https://onesignal.com/api/v1/notifications', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Authorization': `Basic ${restApiKey}`
+              },
+              body: JSON.stringify({
+                app_id: appId,
+                included_segments: ['All'],
+                headings: { en: title.trim() },
+                contents: { en: message.trim() }
+              })
+            });
+          }
+        }
+      } catch (pushErr) {
+        console.error("OneSignal push error (non-blocking):", pushErr);
+      }
+
       setTitle('');
       setMessage('');
       setMsg('Arifa imetumwa kwa watumiaji wote!');

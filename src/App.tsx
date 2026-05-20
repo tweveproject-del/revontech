@@ -25,6 +25,7 @@ import AdminSettings from "./pages/admin/Settings";
 import AdminPayments from "./pages/admin/Payments";
 import About from "./pages/About";
 import Notifications from "./pages/Notifications";
+import AppDownload from "./pages/AppDownload";
 
 const queryClient = new QueryClient();
 
@@ -43,6 +44,7 @@ const App = () => (
             <Route path="/payment" element={<Payment />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/notifications" element={<Notifications />} />
+            <Route path="/app" element={<AppDownload />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/channels" element={<AdminChannels />} />

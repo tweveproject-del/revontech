@@ -17,6 +17,13 @@ service cloud.firestore {
       allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
     }
 
+    // Users: Users can read/write their own. Admins can see all.
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
     // Admins collection: Only admins can read/write
     match /admins/{adminId} {
       allow read: if isAdmin();

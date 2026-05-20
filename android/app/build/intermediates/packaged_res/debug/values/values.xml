@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent_gold">#FFB800</color>
+    <color name="background">#030408</color>
+    <color name="black">#000000</color>
+    <color name="border_color">#1F2937</color>
+    <color name="card_bg">#0C0E17</color>
+    <color name="gray_text">#9CA3AF</color>
+    <color name="primary">#2563EB</color>
+    <color name="primary_dark">#1D4ED8</color>
+    <color name="white">#FFFFFF</color>
+    <string name="app_name">Revontech Tv</string>
+    <string name="gcm_defaultSenderId" translatable="false">932084301099</string>
+    <string name="google_api_key" translatable="false">AIzaSyANWodzlGTb1S7FrbG5aTbYeca6E-gxeSk</string>
+    <string name="google_app_id" translatable="false">1:932084301099:android:com.revontech.tv</string>
+    <string name="google_crash_reporting_api_key" translatable="false">AIzaSyANWodzlGTb1S7FrbG5aTbYeca6E-gxeSk</string>
+    <string name="google_storage_bucket" translatable="false">revontech-6c62d.firebasestorage.app</string>
+    <string name="loading_text">Inapakia Revontech Tv...</string>
+    <string name="no_internet_desc">Tafadhali angalia mtandao wako wa Wi-Fi au data ya simu kisha ujaribu tena.</string>
+    <string name="no_internet_title">Hakuna Muunganisho wa Mtandao</string>
+    <string name="project_id" translatable="false">revontech-6c62d</string>
+    <string name="retry_button">Jaribu Tena</string>
+    <style name="Theme.RevonTV" parent="Theme.MaterialComponents.DayNight">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryDark">@color/primary_dark</item>
+        <item name="colorAccent">@color/accent_gold</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <style name="Theme.RevonTV.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
