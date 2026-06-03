@@ -32,6 +32,8 @@ interface DBPlan {
 
 type Step = 'select' | 'phone' | 'waiting' | 'success' | 'failed';
 
+/** Referral crediting now happens at signup time in AuthContext.signUp — not at payment time. */
+
 export default function Payment() {
   const navigate = useNavigate();
   const { user, profile, refreshProfile } = useAuth();
@@ -343,9 +345,7 @@ export default function Payment() {
                 await updateDoc(doc(db, 'profiles', user.uid), {
                   plan: selectedPlan.plan_key,
                   is_active: true
-                });
-
-                // Refresh profile with new premium data
+                });// Refresh profile with new premium data
                 await refreshProfile();
                 
                 // Show success screen
@@ -412,9 +412,7 @@ export default function Payment() {
                 await updateDoc(doc(db, 'profiles', user.uid), {
                   plan: selectedPlan.plan_key,
                   is_active: true
-                });
-
-                // Refresh profile with new premium data
+                });// Refresh profile with new premium data
                 await refreshProfile();
                 
                 // Show success screen
@@ -494,9 +492,7 @@ export default function Payment() {
                 await updateDoc(doc(db, 'profiles', user.uid), {
                   plan: selectedPlan.plan_key,
                   is_active: true
-                });
-
-                // Refresh profile with new premium data
+                });// Refresh profile with new premium data
                 await refreshProfile();
                 
                 // Show success screen
@@ -522,7 +518,7 @@ export default function Payment() {
       activeInterval.current = pollInterval;
 
       // Also listen to Firestore in case Admin approves manually or webhook hits
-      unsub = onSnapshot(doc(db, 'subscriptions', subRef.id), (docSnap) => {
+      unsub = onSnapshot(doc(db, 'subscriptions', subRef.id), async (docSnap) => {
         const data = docSnap.data();
         if (data?.status === 'active') {
           clearInterval(pollInterval);
@@ -716,3 +712,5 @@ export default function Payment() {
     </div>
   );
 }
+
+

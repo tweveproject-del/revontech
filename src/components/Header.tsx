@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Bell, User, LogOut, Menu, X, Home, CreditCard, Info, Youtube, MessageCircle } from 'lucide-react';
+import { Bell, User, LogOut, Menu, X, Home, CreditCard, Info, Youtube, MessageCircle, Search, Download, Smartphone } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { collection, query, where, orderBy, limit, getDocs, doc, setDoc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -18,8 +18,11 @@ export default function Header() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [showNotif, setShowNotif] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [settings, setSettings] = useState<{ whatsapp_url: string; youtube_url: string } | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -47,6 +50,21 @@ export default function Header() {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
+
+  useEffect(() => {
+    if (showSearch && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [showSearch]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      navigate(`/?search=${encodeURIComponent(searchQuery.trim())}`);
+      setShowSearch(false);
+      setSearchQuery('');
+    }
+  };
 
   const fetchNotifications = async () => {
     if (!user) return;
@@ -109,6 +127,15 @@ export default function Header() {
           </div>
 
         <div className="flex items-center gap-2">
+          {/* Search Icon */}
+          <button
+            onClick={() => setShowSearch(true)}
+            className="p-2 rounded-full hover:bg-muted transition-colors text-foreground"
+            aria-label="Search channels"
+          >
+            <Search className="w-5 h-5" />
+          </button>
+
           {user && (
             <div ref={notifRef} className="relative">
               <button
@@ -143,6 +170,30 @@ export default function Header() {
           )}
         </div>
         </div>
+
+        {/* Search Expand Bar */}
+        {showSearch && (
+          <div className="px-4 pb-3 animate-in slide-in-from-top-2 duration-200">
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 bg-muted rounded-xl px-3 py-2">
+              <Search className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tafuta kituo..."
+                className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => { setShowSearch(false); setSearchQuery(''); }}
+                className="p-0.5 rounded-full hover:bg-background/50 transition-colors text-muted-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+        )}
       </header>
 
       {/* Slide Menu Drawer */}
@@ -171,6 +222,7 @@ export default function Header() {
                   { to: '/payment', icon: CreditCard, label: 'Lipia' },
                   { to: '/profile', icon: User, label: 'Profile' },
                   { to: '/about', icon: Info, label: 'Kuhusu Sisi' },
+                  { to: '/app', icon: Smartphone, label: 'Pakua App Yetu' },
                 ].map((item) => {
                   const active = location.pathname === item.to;
                   return (

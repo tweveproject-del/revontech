@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { collection, query, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Tv2, AlertCircle } from 'lucide-react';
@@ -63,6 +63,8 @@ export default function Index() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [categories, setCategories] = useState<string[]>(['All']);
   const [supportNumber, setSupportNumber] = useState<string>('');
+  const [searchParams] = useSearchParams();
+  const searchQuery = searchParams.get('search') || '';
 
   useEffect(() => { 
     fetchChannels(); 
@@ -109,9 +111,11 @@ export default function Index() {
     setLoading(false);
   };
 
-  const filteredChannels = selectedCategory === 'All' 
-    ? channels 
-    : channels.filter(ch => (ch.category || 'General') === selectedCategory);
+  const filteredChannels = channels.filter(ch => {
+    const matchesCategory = selectedCategory === 'All' || (ch.category || 'General') === selectedCategory;
+    const matchesSearch = !searchQuery || ch.name.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesCategory && matchesSearch;
+  });
 
   if (!db) {
     return (
@@ -126,10 +130,23 @@ export default function Index() {
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header />
-      <ChannelSlider />
+      {!searchQuery && <ChannelSlider />}
+
+      {/* Search Results Banner */}
+      {searchQuery && (
+        <div className="px-3 pt-4 pb-1 flex items-center gap-2">
+          <div className="w-1 h-5 bg-primary rounded-full glow-primary" />
+          <h2 className="text-sm font-black tracking-widest text-foreground uppercase">
+            Matokeo: "{searchQuery}"
+          </h2>
+          <Link to="/" className="ml-auto text-xs text-primary font-bold hover:underline">
+            Futa
+          </Link>
+        </div>
+      )}
 
       {/* Category Chips */}
-      {!loading && categories.length > 1 && (
+      {!loading && !searchQuery && categories.length > 1 && (
         <div className="flex gap-2 px-3 pb-2 overflow-x-auto no-scrollbar scroll-smooth">
           {categories.map((cat) => (
             <button
@@ -151,7 +168,7 @@ export default function Index() {
         <div className="flex items-center gap-2 mb-4">
           <div className="w-1 h-5 bg-primary rounded-full glow-primary" />
           <h2 className="text-sm font-black tracking-widest text-foreground uppercase">
-            {selectedCategory === 'All' ? 'All Channels' : selectedCategory}
+            {searchQuery ? `Matokeo ya Utafutaji` : selectedCategory === 'All' ? 'All Channels' : selectedCategory}
           </h2>
         </div>
 

@@ -1,17 +1,21 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Eye, EyeOff, Phone, User, Lock, Tv2 } from 'lucide-react';
+import { Eye, EyeOff, Phone, User, Lock, Sparkles } from 'lucide-react';
 
 type Mode = 'login' | 'signup';
 
 export default function Login() {
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>('login');
+  const [searchParams] = useSearchParams();
+  const refParam = searchParams.get('ref') || '';
+
+  // Auto-switch to signup when arriving via a referral link
+  const [mode, setMode] = useState<Mode>(refParam ? 'signup' : 'login');
   const [phone, setPhone] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -20,9 +24,13 @@ export default function Login() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // If URL has ?ref= switch to signup silently
+  useEffect(() => {
+    if (refParam) setMode('signup');
+  }, [refParam]);
+
   const phoneToEmail = (p: string) => {
     let cleaned = p.replace(/\D/g, '');
-    // Normalize to 255XXXXXXXXX format
     if (cleaned.startsWith('0')) cleaned = '255' + cleaned.slice(1);
     if (!cleaned.startsWith('255')) cleaned = '255' + cleaned;
     return `user${cleaned}@chtv.app`;
@@ -61,9 +69,20 @@ export default function Login() {
         setLoading(false);
         return;
       }
-      const { error: err } = await signUp(internalEmail, password, displayName, cleanPhone);
+      // Pass referral code silently from URL — no visible field
+      const { error: err } = await signUp(internalEmail, password, displayName, cleanPhone, refParam || undefined);
       if (err) {
-        setError(err.message.includes('already') ? 'This number is already registered' : err.message);
+        const msg = err.message || '';
+        if (msg.includes('already-in-use') || msg.includes('already') || msg.includes('EMAIL_EXISTS')) {
+          setError('Namba hii tayari imesajiliwa. Ingia badala yake.');
+        } else if (msg.includes('weak-password')) {
+          setError('Nenosiri ni dhaifu sana. Tumia angalau herufi 6.');
+        } else if (msg.includes('ADMIN_ONLY_OPERATION')) {
+          setError('Usajili umezimwa. Wasiliana na msaada.');
+        } else {
+          setError(msg || 'Kuna tatizo. Jaribu tena.');
+          console.error('Signup error:', msg, '| email:', internalEmail);
+        }
       } else {
         setSuccess('Account created! Please log in.');
         setMode('login');
@@ -75,6 +94,7 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md">
+
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex flex-col items-center gap-2 mb-3">
@@ -88,6 +108,19 @@ export default function Login() {
           </div>
           <p className="text-muted-foreground text-sm">Your Premium Streaming Platform</p>
         </div>
+
+        {/* Referral welcome banner — only shows when arriving via referral link */}
+        {refParam && (
+          <div className="mb-5 flex items-start gap-3 bg-primary/10 border border-primary/30 rounded-xl px-4 py-3">
+            <Sparkles className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-black text-primary">Umealikwa na rafiki!</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Jisajili sasa — rafiki wako atapata zawadi ukijiunga nawe.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex gap-1 mb-6 bg-muted rounded-lg p-1">
@@ -109,6 +142,7 @@ export default function Login() {
         {/* Form */}
         <div className="cyber-card rounded-xl p-6 border border-border">
           <form onSubmit={handleSubmit} className="space-y-4">
+
             {mode === 'signup' && (
               <div className="space-y-2">
                 <Label htmlFor="name" className="text-foreground flex items-center gap-2">

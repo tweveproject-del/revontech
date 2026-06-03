@@ -26,6 +26,8 @@ import AdminPayments from "./pages/admin/Payments";
 import About from "./pages/About";
 import Notifications from "./pages/Notifications";
 import AppDownload from "./pages/AppDownload";
+import AdminReferrals from "./pages/admin/Referrals";
+import Referral from "./pages/Referral";
 
 const queryClient = new QueryClient();
 
@@ -44,6 +46,7 @@ const App = () => (
             <Route path="/payment" element={<Payment />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/notifications" element={<Notifications />} />
+            <Route path="/referral" element={<Referral />} />
             <Route path="/app" element={<AppDownload />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<AdminDashboard />} />
@@ -51,6 +54,7 @@ const App = () => (
             <Route path="/admin/slider" element={<AdminSlider />} />
             <Route path="/admin/token" element={<AdminToken />} />
             <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/referrals" element={<AdminReferrals />} />
             <Route path="/admin/notifications" element={<AdminNotifications />} />
             <Route path="/admin/ads" element={<AdminAds />} />
             <Route path="/admin/plans" element={<AdminPlans />} />

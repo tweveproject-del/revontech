@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, ChevronRight, CreditCard, Settings, DollarSign
+  LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, ChevronRight, CreditCard, Settings, DollarSign, Gift
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -36,6 +36,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { to: '/admin/payments', label: 'Malipo', icon: DollarSign },
     { to: '/admin/token', label: 'Token', icon: Key },
     { to: '/admin/users', label: 'Watumiaji', icon: Users },
+    { to: '/admin/referrals', label: 'Referrals', icon: Gift },
     { to: '/admin/notifications', label: 'Arifa', icon: Bell },
     { to: '/admin/settings', label: 'Settings', icon: Settings },
   ];
