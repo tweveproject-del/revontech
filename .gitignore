@@ -22,3 +22,18 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Android build artifacts (generated, should never be in repo)
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+
+# Firebase deploy cache
+.firebase/
+
+# Built APK files (large binaries)
+*.apk
+
+# Old archive
+temp_zip/
