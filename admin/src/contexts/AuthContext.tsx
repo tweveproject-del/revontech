@@ -148,22 +148,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { error: new Error('Firebase setup is incomplete.') };
     }
     try {
+      console.log('🔐 [Admin] Attempting sign-in for:', email);
       const { user: firebaseUser } = await signInWithEmailAndPassword(auth, email, password);
+      console.log('✅ [Admin] Firebase Auth sign-in OK. UID:', firebaseUser.uid, '| Email:', firebaseUser.email);
+
       const { ok, reason } = await evaluateAdmin(firebaseUser);
+      console.log('🧪 [Admin] Admin evaluation:', { ok, reason });
+
       if (!ok) {
         await firebaseSignOut(auth);
         if (reason === 'phone-auth account cannot be admin') {
-          return { error: new Error('This is a regular user account, not an admin account.') };
+          return { error: new Error('Akaunti hii ni ya mtumiaji wa kawaida, si admin.') };
         }
         if (reason === 'email not in admin allowlist') {
-          return { error: new Error('This email is not authorized for admin access.') };
+          return { error: new Error(`Email "${firebaseUser.email}" haiko kwenye allowlist ya admin. Ongeza kwenye Firestore: settings/admin_config.admin_emails`) };
         }
-        return { error: new Error('Access denied.') };
+        if (reason === 'no email on account') {
+          return { error: new Error('Akaunti hii haina email.') };
+        }
+        return { error: new Error(`Imekataliwa: ${reason || 'sababu haijulikani'}`) };
       }
       setUser(firebaseUser);
       setIsAdmin(true);
       return { error: null };
     } catch (error: any) {
+      console.error('❌ [Admin] Sign-in error:', error?.code, error?.message);
       return { error: error as Error };
     }
   };
