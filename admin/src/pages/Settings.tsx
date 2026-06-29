@@ -370,7 +370,7 @@ export default function Settings() {
                 placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                 className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
               />
-              <p className="text-xs text-muted-foreground mt-1">Found in OneSignal Dashboard → Settings → Keys & IDs.</p>
+              <p className="text-xs text-muted-foreground mt-1">Found in OneSignal Dashboard ΓåÆ Settings ΓåÆ Keys & IDs.</p>
             </div>
 
             <div>

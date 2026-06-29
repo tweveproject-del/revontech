@@ -110,11 +110,11 @@ export default function AdminToken() {
         </div>
 
         <div className="mt-4 p-4 bg-muted/50 rounded-2xl">
-          <p className="text-xs font-bold text-muted-foreground mb-2">ℹ️ Jinsi inavyofanya kazi:</p>
+          <p className="text-xs font-bold text-muted-foreground mb-2">Γä╣∩╕Å Jinsi inavyofanya kazi:</p>
           <ul className="text-xs text-muted-foreground space-y-1">
-            <li>• Token hii itaongezwa kiotomatiki kwenye URL za vituo vyote vya DASH</li>
-            <li>• Vituo vya HLS havitumii token</li>
-            <li>• Badilisha token hapa kila siku au kulingana na ratiba ya CDN yako</li>
+            <li>ΓÇó Token hii itaongezwa kiotomatiki kwenye URL za vituo vyote vya DASH</li>
+            <li>ΓÇó Vituo vya HLS havitumii token</li>
+            <li>ΓÇó Badilisha token hapa kila siku au kulingana na ratiba ya CDN yako</li>
           </ul>
         </div>
       </div>

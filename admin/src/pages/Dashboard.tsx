@@ -30,10 +30,10 @@ export default function AdminDashboard() {
   }, []);
 
   const cards = [
-    { label: 'Vituo', value: stats.channels, icon: Tv, to: '/admin/channels', color: 'primary' },
-    { label: 'Slider', value: stats.sliders, icon: Image, to: '/admin/slider', color: 'primary' },
-    { label: 'Arifa', value: stats.notifications, icon: Bell, to: '/admin/notifications', color: 'primary' },
-    { label: 'Token', value: '•••', icon: Key, to: '/admin/token', color: 'primary' },
+    { label: 'Vituo', value: stats.channels, icon: Tv, to: '/channels', color: 'primary' },
+    { label: 'Slider', value: stats.sliders, icon: Image, to: '/slider', color: 'primary' },
+    { label: 'Arifa', value: stats.notifications, icon: Bell, to: '/notifications', color: 'primary' },
+    { label: 'Token', value: 'ΓÇóΓÇóΓÇó', icon: Key, to: '/token', color: 'primary' },
   ];
 
   return (
@@ -67,28 +67,16 @@ export default function AdminDashboard() {
         <h2 className="text-sm font-black text-muted-foreground uppercase tracking-widest mb-3">Viungo vya Haraka</h2>
         <div className="space-y-2">
           {[
-            { label: 'Ongeza Kituo Kipya', to: '/admin/channels', icon: Tv },
-            { label: 'Simamia Matangazo (Ads)', to: '/admin/ads', icon: Megaphone },
-            { label: 'Sasisha Token ya Leo', to: '/admin/token', icon: Key },
-            { label: 'Tuma Arifa kwa Watumiaji', to: '/admin/notifications', icon: Bell },
-            { label: 'Simamia Picha za Slider', to: '/admin/slider', icon: Image },
-            { label: 'Angalia Watumiaji', to: '/admin/users', icon: Users },
-            { label: 'Angalia Ripoti za Malipo', to: '/admin/payments', icon: DollarSign },
+            { label: 'Ongeza Kituo Kipya', to: '/channels', icon: Tv },
+            { label: 'Simamia Matangazo (Ads)', to: '/ads', icon: Megaphone },
+            { label: 'Sasisha Token ya Leo', to: '/token', icon: Key },
+            { label: 'Tuma Arifa kwa Watumiaji', to: '/notifications', icon: Bell },
+            { label: 'Simamia Picha za Slider', to: '/slider', icon: Image },
+            { label: 'Angalia Watumiaji', to: '/users', icon: Users },
+            { label: 'Angalia Ripoti za Malipo', to: '/payments', icon: DollarSign },
           ].map((item) => {
             const Icon = item.icon;
-            return item.external ? (
-              <a 
-                key={item.label} 
-                href={item.to} 
-                target="_blank" 
-                rel="noreferrer"
-                className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition-colors"
-              >
-                <Icon className="w-4 h-4 text-primary" />
-                <span className="text-sm text-foreground">{item.label}</span>
-                <span className="ml-auto text-muted-foreground text-[10px] bg-primary/10 px-2 py-0.5 rounded-full">LIVE</span>
-              </a>
-            ) : (
+            return (
               <Link key={item.to} to={item.to} className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/50 transition-colors">
                 <Icon className="w-4 h-4 text-primary" />
                 <span className="text-sm text-foreground">{item.label}</span>

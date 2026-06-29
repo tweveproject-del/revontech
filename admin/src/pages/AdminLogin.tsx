@@ -4,10 +4,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ShieldAlert, Eye, EyeOff, Mail, Lock } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, ShieldAlert } from 'lucide-react';
 
 export default function AdminLogin() {
-  const { loginAsAdmin } = useAuth();
+  const { signIn } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,11 +19,11 @@ export default function AdminLogin() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    
-    const { error: err } = await loginAsAdmin(email, password);
-    
+
+    const { error: err } = await signIn(email, password);
+
     if (!err) {
-      navigate('/admin');
+      navigate('/');
     } else {
       setError(err.message || 'Barua pepe au nywila si sahihi');
     }
@@ -33,17 +33,17 @@ export default function AdminLogin() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
-        {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex flex-col items-center gap-2 mb-3">
             <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center glow-primary overflow-hidden">
               <img src="/logo.jpg" alt="RT" className="w-full h-full object-cover" />
             </div>
-            <div>
-              <p className="text-2xl font-black tracking-widest text-primary text-glow-primary uppercase">REVONTECH</p>
-            </div>
+            <p className="text-2xl font-black tracking-widest text-primary uppercase">REVONTECH</p>
           </div>
-          <p className="text-muted-foreground text-sm mt-1">REVONTECH TV — Admin Panel</p>
+          <p className="text-muted-foreground text-xs flex items-center justify-center gap-1.5">
+            <ShieldAlert className="w-3.5 h-3.5" />
+            Admin Panel — Restricted Access
+          </p>
         </div>
 
         <div className="cyber-card rounded-xl p-6 border border-border">
@@ -102,15 +102,6 @@ export default function AdminLogin() {
               {loading ? '...' : 'INGIA KAMA ADMIN'}
             </Button>
           </form>
-        </div>
-
-        <div className="text-center mt-4">
-          <button
-            onClick={() => navigate('/login')}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            ← Rudi kwenye ukurasa wa kawaida
-          </button>
         </div>
       </div>
     </div>

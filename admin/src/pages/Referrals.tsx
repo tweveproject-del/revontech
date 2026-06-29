@@ -49,7 +49,7 @@ export default function AdminReferrals() {
         }))
         .sort((a: ReferrerProfile, b: ReferrerProfile) => b.referral_count - a.referral_count);
 
-      // Build a map: referral_code → list of referred users
+      // Build a map: referral_code ΓåÆ list of referred users
       const map: Record<string, ReferralEntry[]> = {};
       all
         .filter((p: any) => p.referred_by)
@@ -158,7 +158,7 @@ export default function AdminReferrals() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-sm text-foreground truncate">{r.display_name || 'Unknown'}</p>
-                      <p className="text-xs text-muted-foreground">{r.phone || '—'} · Code: <span className="font-mono text-primary">{r.referral_code}</span></p>
+                      <p className="text-xs text-muted-foreground">{r.phone || 'ΓÇö'} ┬╖ Code: <span className="font-mono text-primary">{r.referral_code}</span></p>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <div className="text-center">
@@ -186,7 +186,7 @@ export default function AdminReferrals() {
                             <div key={entry.id} className="flex items-center gap-2 text-xs bg-muted/40 rounded-lg px-3 py-2">
                               <span className="w-4 text-muted-foreground font-bold">{i + 1}.</span>
                               <span className="font-bold text-foreground truncate flex-1">{entry.display_name || 'User'}</span>
-                              <span className="text-muted-foreground">{entry.phone || '—'}</span>
+                              <span className="text-muted-foreground">{entry.phone || 'ΓÇö'}</span>
                             </div>
                           ))}
                         </div>

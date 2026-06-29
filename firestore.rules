@@ -2,102 +2,95 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+    // ════════════════════════════════════════════════════════════════════════
+    //  HELPERS
+    // ════════════════════════════════════════════════════════════════════════
 
+    // SECURE — admin status comes ONLY from the admins collection.
+    // The previous email-pattern check was a CRITICAL hole: anyone who
+    // signed up with a non-@chtv.app email was automatically admin.
     function isAdmin() {
-      return request.auth != null && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email != null &&
-         !request.auth.token.email.matches('.*@chtv[.]app'))
-      );
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // Only the referral-system fields may be written by any authenticated user
-    // (used when creditReferrerOnSignup updates the referrer's profile)
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Only the referral-system fields may be written by any authenticated
+    // user (used when creditReferrerOnSignup updates the referrer's profile)
     function isReferralFieldUpdate() {
       let allowed = ['referral_count', 'reward_claimed', 'plan', 'is_active'];
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowed);
     }
 
-    // ── profiles ─────────────────────────────────────────────────────────────
-    match /profiles/{userId} {
-      // Any signed-in user can read any profile document (needed to look up
-      // referral codes and to render the /referral referred-friends list)
-      allow read: if isSignedIn();
+    // ════════════════════════════════════════════════════════════════════════
+    //  ADMINS — locked completely from client. Add admins via Firebase Console.
+    // ════════════════════════════════════════════════════════════════════════
+    match /admins/{adminId} {
+      allow read:  if isAdmin() || (isSignedIn() && request.auth.uid == adminId);
+      allow write: if false; // never writable from any client
+    }
 
-      // List / query — needed for:
-      //   • signUp: validate a referral_code before registering
-      //   • /referral page: query profiles where referred_by == myCode
-      //   • creditReferrerOnSignup: find referrer by referral_code
-      allow list: if isSignedIn();
+    // ════════════════════════════════════════════════════════════════════════
+    //  PROFILES
+    // ════════════════════════════════════════════════════════════════════════
+    match /profiles/{userId} {
+      allow read: if isSignedIn();
+      allow list: if isSignedIn(); // needed for referral_code lookups
 
       // Own profile: full write
-      allow write: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
 
-      // Another user's profile: only the referral counter fields may be
-      // updated (by any authenticated user acting as the signup function)
+      // Cross-user referral update (any signed-in user, but ONLY referral fields)
       allow update: if isSignedIn()
                     && request.auth.uid != userId
                     && isReferralFieldUpdate();
     }
 
-    // ── users (legacy collection, same rules as profiles) ────────────────────
+    // ════════════════════════════════════════════════════════════════════════
+    //  USERS (legacy collection)
+    // ════════════════════════════════════════════════════════════════════════
     match /users/{userId} {
-      allow read:  if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow read:  if isOwner(userId) || isAdmin();
       allow list:  if isAdmin();
-      allow write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isOwner(userId) || isAdmin();
     }
 
-    // ── admins ───────────────────────────────────────────────────────────────
-    match /admins/{adminId} {
-      allow read:  if isAdmin();
-      allow write: if false;
-    }
-
-    // ── public read-only collections ─────────────────────────────────────────
-    match /{collectionName}/{docId} {
-      allow read: if collectionName in [
-        'channels', 'plans', 'ads', 'slider_images',
-        'settings', 'notifications', 'tokens'
-      ];
-      allow write: if isAdmin();
-    }
-
-    // ── subscriptions ─────────────────────────────────────────────────────────
+    // ════════════════════════════════════════════════════════════════════════
+    //  SUBSCRIPTIONS
+    // ════════════════════════════════════════════════════════════════════════
     match /subscriptions/{docId} {
-      // Read own subscription(s)
       allow read: if isSignedIn() &&
                      (resource == null ||
                       resource.data.user_id == request.auth.uid ||
                       isAdmin());
 
-      // Listing — needed for the referral reward check (find existing
-      // referral subscription to extend it)
       allow list: if isSignedIn();
 
-      // Create own subscription (payment flow)
+      // Self-create at payment time
       allow create: if isSignedIn() &&
                        request.resource.data.user_id == request.auth.uid;
 
-      // Create a subscription FOR ANOTHER USER — only allowed when it is a
-      // referral reward (gateway == 'referral', amount == 0, status == 'active')
-      // This covers creditReferrerOnSignup granting free days to the referrer.
+      // Cross-user create — referral reward only (free 1-day subscription
+      // granted by creditReferrerOnSignup)
       allow create: if isSignedIn() &&
                        request.resource.data.gateway == 'referral' &&
                        request.resource.data.amount   == 0          &&
                        request.resource.data.status   == 'active';
 
-      // Update own subscription or by admin
-      allow update: if (isSignedIn() &&
-                        resource.data.user_id == request.auth.uid) ||
-                       isAdmin();
+      // Owner can update own subscription; admin always
+      allow update: if (isSignedIn() && resource.data.user_id == request.auth.uid)
+                    || isAdmin();
 
-      // Extend an existing referral subscription (expires_at update)
-      // allowed by any signed-in user — mirrors the create rule above
+      // Cross-user update of referral subscriptions (extending expires_at)
       allow update: if isSignedIn() &&
                        resource.data.gateway == 'referral' &&
                        resource.data.amount  == 0;
@@ -105,16 +98,57 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ── user_notifications ────────────────────────────────────────────────────
+    // ════════════════════════════════════════════════════════════════════════
+    //  USER NOTIFICATIONS
+    // ════════════════════════════════════════════════════════════════════════
     match /user_notifications/{docId} {
       allow read: if (isSignedIn() &&
                       (resource == null ||
-                       resource.data.user_id == request.auth.uid)) ||
-                     isAdmin();
+                       resource.data.user_id == request.auth.uid))
+                  || isAdmin();
       allow list:  if isAdmin();
       allow write: if (isSignedIn() &&
-                       request.resource.data.user_id == request.auth.uid) ||
-                      isAdmin();
+                       request.resource.data.user_id == request.auth.uid)
+                  || isAdmin();
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  PUBLIC READ-ONLY COLLECTIONS — admin-only writes
+    // ════════════════════════════════════════════════════════════════════════
+    match /channels/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /plans/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /ads/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /slider_images/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /notifications/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /tokens/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  DEFAULT DENY — anything not matched above is forbidden
+    // ════════════════════════════════════════════════════════════════════════
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -1,12 +1,15 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { 
-  User, 
-  onAuthStateChanged, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signOut as firebaseSignOut 
+import {
+  User,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut as firebaseSignOut,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, increment, addDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs,
+  increment, addDoc, serverTimestamp,
+} from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 
 /** Generate a short alphanumeric referral code from a uid */
@@ -18,14 +21,11 @@ function generateReferralCode(uid: string): string {
  * Called right after a new user signs up with a referral code.
  * - Increments referrer's referral_count by 1
  * - Every 3 signups adds 1 day of free access (cumulative, progressive)
- *   e.g. 3 refs = 1 day, 6 refs = 2 days, 9 refs = 3 days ...
- * - Grants/extends the subscription accordingly
  */
 async function creditReferrerOnSignup(referralCode: string) {
   try {
     if (!db) return;
 
-    // Find referrer
     const refQ = query(collection(db, 'profiles'), where('referral_code', '==', referralCode));
     const refSnap = await getDocs(refQ);
     if (refSnap.empty) return;
@@ -34,26 +34,17 @@ async function creditReferrerOnSignup(referralCode: string) {
     const referrerData = referrerDoc.data();
     const referrerUid = referrerDoc.id;
 
-    // Increment count
     const newCount = (referrerData.referral_count || 0) + 1;
-    await updateDoc(doc(db, 'profiles', referrerUid), {
-      referral_count: increment(1),
-    });
+    await updateDoc(doc(db, 'profiles', referrerUid), { referral_count: increment(1) });
 
-    // Every 3 referrals = 1 free day — earned total days = floor(newCount / 3)
     const REFERRALS_PER_DAY = 3;
     const totalDaysEarned = Math.floor(newCount / REFERRALS_PER_DAY);
     const previousDaysEarned = Math.floor((newCount - 1) / REFERRALS_PER_DAY);
-
-    // Only act when a new day milestone is crossed
     if (totalDaysEarned <= previousDaysEarned) return;
 
-    // 1 new free day to add
-    const freeDaysToAdd = totalDaysEarned - previousDaysEarned; // always 1
-
+    const freeDaysToAdd = totalDaysEarned - previousDaysEarned;
     const now = new Date();
 
-    // Check if referrer already has an active referral subscription to extend it
     const subQ = query(
       collection(db, 'subscriptions'),
       where('user_id', '==', referrerUid),
@@ -63,13 +54,9 @@ async function creditReferrerOnSignup(referralCode: string) {
     const subSnap = await getDocs(subQ);
 
     if (!subSnap.empty) {
-      // Extend existing referral subscription
       const existingSub = subSnap.docs[0];
       const existingData = existingSub.data();
-      const currentExpiry = existingData.expires_at
-        ? new Date(existingData.expires_at)
-        : now;
-      // Extend from current expiry (or now if already expired)
+      const currentExpiry = existingData.expires_at ? new Date(existingData.expires_at) : now;
       const baseDate = currentExpiry > now ? currentExpiry : now;
       const newExpiry = new Date(baseDate.getTime() + freeDaysToAdd * 86400000);
 
@@ -83,7 +70,6 @@ async function creditReferrerOnSignup(referralCode: string) {
         reward_claimed: increment(freeDaysToAdd),
       });
     } else {
-      // Create a new 1-day referral subscription
       const expiry = new Date(now.getTime() + freeDaysToAdd * 86400000);
       await addDoc(collection(db, 'subscriptions'), {
         user_id: referrerUid,
@@ -110,8 +96,6 @@ async function creditReferrerOnSignup(referralCode: string) {
   }
 }
 
-// Instead of a hardcoded list, we will allow any normal email (not ending in @chtv.app) to be admin
-
 interface Profile {
   id: string;
   user_id: string;
@@ -122,19 +106,22 @@ interface Profile {
   referral_code?: string;
   referred_by?: string | null;
   referral_count?: number;
-  reward_claimed?: number; // how many times reward was claimed
+  reward_claimed?: number;
 }
 
 interface AuthContextType {
   user: User | null;
   profile: Profile | null;
-  isAdmin: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string, displayName: string, phone?: string, referredBy?: string) => Promise<{ error: Error | null }>;
+  signUp: (
+    email: string,
+    password: string,
+    displayName: string,
+    phone?: string,
+    referredBy?: string
+  ) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  loginAsAdmin: (email: string, password: string) => Promise<{ error: Error | null }>;
-  logoutAdmin: () => void;
   refreshProfile: () => Promise<void>;
 }
 
@@ -143,10 +130,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const fetchProfile = async (userId: string, email?: string | null) => {
+  const fetchProfile = async (userId: string) => {
     if (!db) return;
     try {
       const docRef = doc(db, 'profiles', userId);
@@ -154,36 +140,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (docSnap.exists()) {
         setProfile(docSnap.data() as Profile);
       }
-
-      // Check if user is admin: Any non-@chtv.app email OR 'admins' collection
-      const isAdminByEmail = !!(email && !email.endsWith('@chtv.app'));
-      let isAdminByDB = false;
-      
-      try {
-        const adminRef = doc(db, 'admins', userId);
-        const adminSnap = await getDoc(adminRef);
-        isAdminByDB = adminSnap.exists();
-      } catch (adminErr) {
-        // Normal users will get a permissions error here because they can't read the admins collection.
-        // We can safely ignore this.
-      }
-      
-      if (isAdminByEmail || isAdminByDB) {
-        setIsAdmin(true);
-        sessionStorage.setItem('ch_admin', 'true');
-      } else {
-        setIsAdmin(false);
-        sessionStorage.removeItem('ch_admin');
-      }
     } catch (error) {
-      console.error("Error fetching profile:", error);
+      console.error('Error fetching profile:', error);
     }
   };
 
   useEffect(() => {
-    const adminStored = sessionStorage.getItem('ch_admin');
-    if (adminStored === 'true') setIsAdmin(true);
-
     if (!auth) {
       setLoading(false);
       return;
@@ -192,11 +154,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
-        fetchProfile(firebaseUser.uid, firebaseUser.email);
+        fetchProfile(firebaseUser.uid);
       } else {
         setProfile(null);
-        setIsAdmin(false);
-        sessionStorage.removeItem('ch_admin');
       }
       setLoading(false);
     });
@@ -214,24 +174,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string, displayName: string, phone?: string, referredBy?: string) => {
+  const signUp = async (
+    email: string,
+    password: string,
+    displayName: string,
+    phone?: string,
+    referredBy?: string
+  ) => {
     if (!auth || !db) return { error: new Error('Firebase setup is incomplete.') };
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
-      
+
       const referralCode = generateReferralCode(user.uid);
 
       // Validate the referral code if provided
       let validReferredBy: string | null = null;
       if (referredBy?.trim()) {
         const code = referredBy.trim().toUpperCase();
-        // Find profile with this referral code
         const refQ = query(collection(db, 'profiles'), where('referral_code', '==', code));
         const refSnap = await getDocs(refQ);
-        if (!refSnap.empty) {
-          validReferredBy = code;
-        }
+        if (!refSnap.empty) validReferredBy = code;
       }
 
       const newProfile = {
@@ -250,11 +213,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(doc(db, 'profiles', user.uid), newProfile);
       setProfile(newProfile);
 
-      // Credit the referrer immediately upon signup (every 3 signups = +1 free day)
       if (validReferredBy) {
         await creditReferrerOnSignup(validReferredBy).catch(console.error);
       }
-      
+
       return { error: null };
     } catch (error: any) {
       return { error: error as Error };
@@ -264,52 +226,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = async () => {
     if (!auth) return;
     await firebaseSignOut(auth);
-    setIsAdmin(false);
-    sessionStorage.removeItem('ch_admin');
-  };
-
-  const loginAsAdmin = async (email: string, password: string) => {
-    if (!auth || !db) return { error: new Error('Firebase setup is incomplete.') };
-    try {
-      const { user: firebaseUser } = await signInWithEmailAndPassword(auth, email, password);
-      
-      // Any normal email (not ending with @chtv.app) is an admin
-      const isAdminByEmail = firebaseUser.email && !firebaseUser.email.endsWith('@chtv.app');
-      
-      if (isAdminByEmail) {
-        setIsAdmin(true);
-        sessionStorage.setItem('ch_admin', 'true');
-        return { error: null };
-      }
-
-      // Fallback to admin collection check
-      const adminRef = doc(db, 'admins', firebaseUser.uid);
-      const adminSnap = await getDoc(adminRef);
-      
-      if (adminSnap.exists()) {
-        setIsAdmin(true);
-        sessionStorage.setItem('ch_admin', 'true');
-        return { error: null };
-      } else {
-        await firebaseSignOut(auth);
-        return { error: new Error('Akaunti hii haina ruhusa ya Admin.') };
-      }
-    } catch (error: any) {
-      return { error: error as Error };
-    }
-  };
-
-  const logoutAdmin = () => {
-    setIsAdmin(false);
-    sessionStorage.removeItem('ch_admin');
   };
 
   const refreshProfile = async () => {
-    if (user) await fetchProfile(user.uid, user.email);
+    if (user) await fetchProfile(user.uid);
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, isAdmin, loading, signIn, signUp, signOut, loginAsAdmin, logoutAdmin, refreshProfile }}>
+    <AuthContext.Provider
+      value={{ user, profile, loading, signIn, signUp, signOut, refreshProfile }}
+    >
       {children}
     </AuthContext.Provider>
   );
