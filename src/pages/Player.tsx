@@ -91,7 +91,7 @@ interface Plan {
 export default function Player() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [channel, setChannel] = useState<Channel | null>(null);
   const [token, setToken] = useState('');
@@ -114,7 +114,7 @@ export default function Player() {
   useEffect(() => {
     // Real-time listener for subscriptions
     let unsubSubs: any = null;
-    if (user && !isAdmin) {
+    if (user) {
       const q = query(collection(db, 'subscriptions'), where('user_id', '==', user.uid));
       unsubSubs = onSnapshot(q, (snap) => {
         const hasActive = snap.docs.some(d => {
@@ -134,11 +134,9 @@ export default function Player() {
           }
         }
       });
-    } else if (isAdmin) {
-      setIsPremium(true);
     }
     return () => { if (unsubSubs) unsubSubs(); };
-  }, [user, isAdmin]);
+  }, [user]);
 
   useEffect(() => {
     loadScripts().then(fetchChannelAndToken);
@@ -176,8 +174,8 @@ export default function Player() {
     
     const isChannelFree = channel.is_free === true || channel.is_free === 'true';
 
-    // If premium, admin, or already showing paywall, or channel is free, DO NOTHING.
-    if (isPremium || isAdmin || showPaywall || isChannelFree) return;
+    // If premium, paywall is up, or channel is free, do nothing.
+    if (isPremium || showPaywall || isChannelFree) return;
 
     const timer = setInterval(() => {
       setTrialLeft(prev => {
@@ -193,7 +191,7 @@ export default function Player() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [channel, isPremium, isAdmin, showPaywall]);
+  }, [channel, isPremium, showPaywall]);
 
   const loadScripts = async () => {
     const promises: Promise<void>[] = [];
@@ -223,7 +221,7 @@ export default function Player() {
             return tb - ta;
           });
           tokenValue = (allTokens[0] as any).value || '';
-          if (tokenValue) console.log("✅ Token found in Firestore (Admin Panel)");
+          if (tokenValue) console.log("✅ Token found in Firestore");
         }
       } catch (err) {
         console.error("❌ Error fetching from Firestore tokens:", err);
@@ -456,7 +454,7 @@ export default function Player() {
             LIVE
           </span>
           
-          {!isPremium && !isAdmin && !trialDone && channel && channel.is_free !== true && channel.is_free !== 'true' && (
+          {!isPremium && !trialDone && channel && channel.is_free !== true && channel.is_free !== 'true' && (
             <span className="text-xs font-bold text-yellow-400 bg-yellow-400/10 border border-yellow-400/30 px-2 py-0.5 rounded-full">
               {trialLeft}s
             </span>

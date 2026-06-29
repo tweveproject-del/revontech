@@ -186,31 +186,41 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun checkSubscriptionAndPlay() {
         val currentUser = auth.currentUser
-        
-        // 1. Admin checks (Email-based)
-        val email = currentUser?.email
-        val isAdminByEmail = email != null && !email.endsWith("@chtv.app")
-        
-        if (isAdminByEmail) {
-            isPremium = true
-            fetchTokenAndStartPlayback()
-            return
-        }
-        
-        // 2. Free channel check
+
+        // Free channel check — always allowed
         val isFree = channel!!.is_free
         if (isFree) {
             fetchTokenAndStartPlayback()
             return
         }
-        
-        // 3. User is not logged in: show paywall immediately
+
+        // Not logged in — show paywall
         if (currentUser == null) {
             showPaywallScreen()
             return
         }
 
-        // 4. Query Firestore active subscriptions
+        // Admin bypass — requires existence of /admins/{uid} document in Firestore
+        // (NOT email pattern — that was a security hole)
+        firestore.collection("admins").document(currentUser.uid)
+            .get()
+            .addOnSuccessListener { adminDoc ->
+                if (adminDoc.exists()) {
+                    isPremium = true
+                    fetchTokenAndStartPlayback()
+                } else {
+                    // Not admin — proceed with normal subscription check
+                    checkUserSubscription(currentUser)
+                }
+            }
+            .addOnFailureListener {
+                // On error, treat as non-admin (most users) and check subscription
+                checkUserSubscription(currentUser)
+            }
+    }
+
+    private fun checkUserSubscription(currentUser: com.google.firebase.auth.FirebaseUser) {
+        // Query Firestore active subscriptions
         loader.visibility = View.VISIBLE
         firestore.collection("subscriptions")
             .whereEqualTo("user_id", currentUser.uid)

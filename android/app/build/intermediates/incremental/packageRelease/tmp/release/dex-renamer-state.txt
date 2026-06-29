@@ -1,0 +1,4 @@
+#Wed May 20 20:25:31 EAT 2026
+base.0=C\:\\Users\\RUKN AL BAB\\Documents\\revontv\\revontech\\android\\app\\build\\intermediates\\dex\\release\\minifyReleaseWithR8\\classes.dex
+path.0=classes.dex
+renamed.0=classes.dex

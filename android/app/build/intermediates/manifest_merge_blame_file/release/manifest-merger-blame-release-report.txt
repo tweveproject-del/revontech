@@ -1,0 +1,962 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.revontech.tv"
+4    android:versionCode="1"
+5    android:versionName="1.0.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="24"
+9        android:targetSdkVersion="34" />
+10
+11    <!-- Permissions required for WebView operations -->
+12    <uses-permission android:name="android.permission.INTERNET" />
+12-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:5:5-67
+12-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:5:22-64
+13    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+13-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:6:5-79
+13-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:6:22-76
+14    <uses-permission
+14-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:7:5-107
+15        android:name="android.permission.READ_EXTERNAL_STORAGE"
+15-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:7:22-77
+16        android:maxSdkVersion="32" />
+16-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:7:78-104
+17    <uses-permission
+17-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:8:5-108
+18        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+18-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:8:22-78
+19        android:maxSdkVersion="29" />
+19-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:8:79-105
+20
+21    <!-- Create a unique permission for your app and use it so only your app can receive your OneSignal messages. -->
+22    <permission
+22-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:10:5-12:47
+23        android:name="com.revontech.tv.permission.C2D_MESSAGE"
+23-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:11:9-63
+24        android:protectionLevel="signature" />
+24-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:12:9-44
+25
+26    <uses-permission android:name="com.revontech.tv.permission.C2D_MESSAGE" /> <!-- Required runtime permission to display notifications on Android 13 -->
+26-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:14:5-79
+26-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:14:22-76
+27    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" /> <!-- Required, makes sure notifications are delivered on time. -->
+27-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:17:5-77
+27-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:17:22-74
+28    <uses-permission android:name="android.permission.WAKE_LOCK" /> <!-- c2dm RECEIVE are basic requirements for push messages through Google's FCM -->
+28-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:18:5-68
+28-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:18:22-65
+29    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+29-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:19:5-82
+29-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:19:22-79
+30    <!--
+31 Required so the device vibrates on receiving a push notification.
+32         Vibration settings of the device still apply.
+33    -->
+34    <uses-permission android:name="android.permission.VIBRATE" />
+34-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:24:5-66
+34-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:24:22-63
+35    <!--
+36 Use to restore notifications the user hasn't interacted with.
+37     They could be missed notifications if the user reboots their device if this isn't in place.
+38    -->
+39    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" /> <!-- START: ShortcutBadger -->
+39-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:29:5-81
+39-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:29:22-78
+40    <!-- Samsung -->
+41    <uses-permission android:name="com.sec.android.provider.badge.permission.READ" />
+41-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:31:5-86
+41-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:31:22-83
+42    <uses-permission android:name="com.sec.android.provider.badge.permission.WRITE" /> <!-- HTC -->
+42-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:32:5-87
+42-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:32:22-84
+43    <uses-permission android:name="com.htc.launcher.permission.READ_SETTINGS" />
+43-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:33:5-81
+43-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:33:22-78
+44    <uses-permission android:name="com.htc.launcher.permission.UPDATE_SHORTCUT" /> <!-- Sony -->
+44-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:34:5-83
+44-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:34:22-80
+45    <uses-permission android:name="com.sonyericsson.home.permission.BROADCAST_BADGE" />
+45-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:35:5-88
+45-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:35:22-85
+46    <uses-permission android:name="com.sonymobile.home.permission.PROVIDER_INSERT_BADGE" /> <!-- Apex -->
+46-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:36:5-92
+46-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:36:22-89
+47    <uses-permission android:name="com.anddoes.launcher.permission.UPDATE_COUNT" /> <!-- Solid -->
+47-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:37:5-84
+47-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:37:22-81
+48    <uses-permission android:name="com.majeur.launcher.permission.UPDATE_BADGE" /> <!-- Huawei -->
+48-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:38:5-83
+48-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:38:22-80
+49    <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE" />
+49-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:39:5-91
+49-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:39:22-88
+50    <uses-permission android:name="com.huawei.android.launcher.permission.READ_SETTINGS" />
+50-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:40:5-92
+50-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:40:22-89
+51    <uses-permission android:name="com.huawei.android.launcher.permission.WRITE_SETTINGS" /> <!-- ZUK -->
+51-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:41:5-93
+51-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:41:22-90
+52    <uses-permission android:name="android.permission.READ_APP_BADGE" /> <!-- OPPO -->
+52-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:42:5-73
+52-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:42:22-70
+53    <uses-permission android:name="com.oppo.launcher.permission.READ_SETTINGS" />
+53-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:43:5-82
+53-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:43:22-79
+54    <uses-permission android:name="com.oppo.launcher.permission.WRITE_SETTINGS" /> <!-- EvMe -->
+54-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:44:5-83
+54-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:44:22-80
+55    <uses-permission android:name="me.everything.badger.permission.BADGE_COUNT_READ" />
+55-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:45:5-88
+55-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:45:22-85
+56    <uses-permission android:name="me.everything.badger.permission.BADGE_COUNT_WRITE" />
+56-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:46:5-89
+56-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:46:22-86
+57    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+57-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:25:5-79
+57-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:25:22-76
+58    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" />
+58-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:26:5-88
+58-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:26:22-85
+59    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" />
+59-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:27:5-82
+59-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:27:22-79
+60    <uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" />
+60-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:26:5-110
+60-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:26:22-107
+61    <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" />
+61-->[com.google.android.recaptcha:recaptcha:18.4.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\5c1d51801366d3a8d2b4c4275f00f8a2\transformed\recaptcha-18.4.0\AndroidManifest.xml:9:5-98
+61-->[com.google.android.recaptcha:recaptcha:18.4.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\5c1d51801366d3a8d2b4c4275f00f8a2\transformed\recaptcha-18.4.0\AndroidManifest.xml:9:22-95
+62    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+62-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:26:5-77
+62-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:26:22-74
+63
+64    <permission
+64-->[androidx.core:core:1.12.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3bacb56c9bbda3df55a2d53023769616\transformed\core-1.12.0\AndroidManifest.xml:22:5-24:47
+65        android:name="com.revontech.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+65-->[androidx.core:core:1.12.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3bacb56c9bbda3df55a2d53023769616\transformed\core-1.12.0\AndroidManifest.xml:23:9-81
+66        android:protectionLevel="signature" />
+66-->[androidx.core:core:1.12.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3bacb56c9bbda3df55a2d53023769616\transformed\core-1.12.0\AndroidManifest.xml:24:9-44
+67
+68    <uses-permission android:name="com.revontech.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+68-->[androidx.core:core:1.12.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3bacb56c9bbda3df55a2d53023769616\transformed\core-1.12.0\AndroidManifest.xml:26:5-97
+68-->[androidx.core:core:1.12.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3bacb56c9bbda3df55a2d53023769616\transformed\core-1.12.0\AndroidManifest.xml:26:22-94
+69
+70    <application
+70-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:10:5-37:19
+71        android:allowBackup="true"
+71-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:11:9-35
+72        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+72-->[androidx.core:core:1.12.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3bacb56c9bbda3df55a2d53023769616\transformed\core-1.12.0\AndroidManifest.xml:28:18-86
+73        android:extractNativeLibs="false"
+74        android:hardwareAccelerated="true"
+74-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:17:9-43
+75        android:icon="@mipmap/ic_launcher"
+75-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:12:9-43
+76        android:label="@string/app_name"
+76-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:13:9-41
+77        android:roundIcon="@mipmap/ic_launcher_round"
+77-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:14:9-54
+78        android:supportsRtl="true"
+78-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:15:9-35
+79        android:theme="@style/Theme.RevonTV"
+79-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:16:9-45
+80        android:usesCleartextTraffic="true" >
+80-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:18:9-44
+81        <activity
+81-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:20:9-29:20
+82            android:name="com.revontech.tv.MainActivity"
+82-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:21:13-57
+83            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+83-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:23:13-106
+84            android:exported="true"
+84-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:22:13-36
+85            android:theme="@style/Theme.RevonTV.NoActionBar" >
+85-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:24:13-61
+86            <intent-filter>
+86-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:25:13-28:29
+87                <action android:name="android.intent.action.MAIN" />
+87-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:26:17-69
+87-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:26:25-66
+88
+89                <category android:name="android.intent.category.LAUNCHER" />
+89-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:27:17-77
+89-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:27:27-74
+90            </intent-filter>
+91        </activity>
+92        <activity
+92-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:31:9-36:64
+93            android:name="com.revontech.tv.PlayerActivity"
+93-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:32:13-59
+94            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+94-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:35:13-106
+95            android:exported="false"
+95-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:33:13-37
+96            android:screenOrientation="sensorLandscape"
+96-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:34:13-56
+97            android:theme="@style/Theme.RevonTV.NoActionBar" />
+97-->C:\Users\RUKN AL BAB\Documents\revontv\revontech\android\app\src\main\AndroidManifest.xml:36:13-61
+98
+99        <receiver
+99-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:49:9-60:20
+100            android:name="com.onesignal.notifications.receivers.FCMBroadcastReceiver"
+100-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:50:13-86
+101            android:exported="true"
+101-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:51:13-36
+102            android:permission="com.google.android.c2dm.permission.SEND" >
+102-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:52:13-73
+103
+104            <!-- High priority so OneSignal payloads can be filtered from other FCM receivers -->
+105            <intent-filter android:priority="999" >
+105-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:55:13-59:29
+105-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:55:28-50
+106                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+106-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:56:17-81
+106-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:56:25-78
+107
+108                <category android:name="com.revontech.tv" />
+108-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:58:17-61
+108-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:58:27-58
+109            </intent-filter>
+110        </receiver>
+111
+112        <service
+112-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:62:9-68:19
+113            android:name="com.onesignal.notifications.services.HmsMessageServiceOneSignal"
+113-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:63:13-91
+114            android:exported="false" >
+114-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:64:13-37
+115            <intent-filter>
+115-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:65:13-67:29
+116                <action android:name="com.huawei.push.action.MESSAGING_EVENT" />
+116-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:66:17-81
+116-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:66:25-78
+117            </intent-filter>
+118        </service>
+119
+120        <activity
+120-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:70:9-78:20
+121            android:name="com.onesignal.notifications.activities.NotificationOpenedActivityHMS"
+121-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:71:13-96
+122            android:exported="true"
+122-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:72:13-36
+123            android:noHistory="true"
+123-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:73:13-37
+124            android:theme="@android:style/Theme.Translucent.NoTitleBar" >
+124-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:74:13-72
+125            <intent-filter>
+125-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:75:13-77:29
+126                <action android:name="android.intent.action.VIEW" />
+126-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:76:17-69
+126-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:76:25-66
+127            </intent-filter>
+128        </activity>
+129
+130        <receiver
+130-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:80:9-82:39
+131            android:name="com.onesignal.notifications.receivers.NotificationDismissReceiver"
+131-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:81:13-93
+132            android:exported="true" />
+132-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:82:13-36
+133        <receiver
+133-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:83:9-90:20
+134            android:name="com.onesignal.notifications.receivers.BootUpReceiver"
+134-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:84:13-80
+135            android:exported="true" >
+135-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:85:13-36
+136            <intent-filter>
+136-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:86:13-89:29
+137                <action android:name="android.intent.action.BOOT_COMPLETED" />
+137-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:87:17-79
+137-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:87:25-76
+138                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+138-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:88:17-82
+138-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:88:25-79
+139            </intent-filter>
+140        </receiver>
+141        <receiver
+141-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:91:9-97:20
+142            android:name="com.onesignal.notifications.receivers.UpgradeReceiver"
+142-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:92:13-81
+143            android:exported="true" >
+143-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:93:13-36
+144            <intent-filter>
+144-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:94:13-96:29
+145                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+145-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:95:17-84
+145-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:95:25-81
+146            </intent-filter>
+147        </receiver>
+148
+149        <activity
+149-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:99:9-105:75
+150            android:name="com.onesignal.notifications.activities.NotificationOpenedActivity"
+150-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:100:13-93
+151            android:excludeFromRecents="true"
+151-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:101:13-46
+152            android:exported="true"
+152-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:102:13-36
+153            android:noHistory="true"
+153-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:103:13-37
+154            android:taskAffinity=""
+154-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:104:13-36
+155            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+155-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:105:13-72
+156        <activity
+156-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:106:9-111:75
+157            android:name="com.onesignal.notifications.activities.NotificationOpenedActivityAndroid22AndOlder"
+157-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:107:13-110
+158            android:excludeFromRecents="true"
+158-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:108:13-46
+159            android:exported="true"
+159-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:109:13-36
+160            android:noHistory="true"
+160-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:110:13-37
+161            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+161-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:111:13-72
+162
+163        <service
+163-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:13:9-16:43
+164            android:name="com.onesignal.core.services.SyncService"
+164-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:14:13-67
+165            android:exported="false"
+165-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:15:13-37
+166            android:stopWithTask="true" />
+166-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:16:13-40
+167        <service
+167-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:17:9-20:72
+168            android:name="com.onesignal.core.services.SyncJobService"
+168-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:18:13-70
+169            android:exported="false"
+169-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:19:13-37
+170            android:permission="android.permission.BIND_JOB_SERVICE" />
+170-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:20:13-69
+171
+172        <activity
+172-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:22:9-25:75
+173            android:name="com.onesignal.core.activities.PermissionsActivity"
+173-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:23:13-77
+174            android:exported="false"
+174-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:24:13-37
+175            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+175-->[com.onesignal:core:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3095b2bdfed70e8ed6b4ca1ea1f8d0fd\transformed\core-5.1.1\AndroidManifest.xml:25:13-72
+176
+177        <provider
+177-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:24:9-32:20
+178            android:name="androidx.startup.InitializationProvider"
+178-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:25:13-67
+179            android:authorities="com.revontech.tv.androidx-startup"
+179-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:26:13-68
+180            android:exported="false" >
+180-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:27:13-37
+181            <meta-data
+181-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:29:13-31:52
+182                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+182-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:30:17-75
+183                android:value="androidx.startup" />
+183-->[androidx.emoji2:emoji2:1.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\a5deaeb96fbdbe696d6b8e003e8471d5\transformed\emoji2-1.2.0\AndroidManifest.xml:31:17-49
+184            <meta-data
+184-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:34:13-36:52
+185                android:name="androidx.work.WorkManagerInitializer"
+185-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:35:17-68
+186                android:value="androidx.startup" />
+186-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:36:17-49
+187            <meta-data
+187-->[androidx.lifecycle:lifecycle-process:2.6.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\c09d6540b1a620908abe1c608d2d8b08\transformed\lifecycle-process-2.6.1\AndroidManifest.xml:29:13-31:52
+188                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+188-->[androidx.lifecycle:lifecycle-process:2.6.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\c09d6540b1a620908abe1c608d2d8b08\transformed\lifecycle-process-2.6.1\AndroidManifest.xml:30:17-78
+189                android:value="androidx.startup" />
+189-->[androidx.lifecycle:lifecycle-process:2.6.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\c09d6540b1a620908abe1c608d2d8b08\transformed\lifecycle-process-2.6.1\AndroidManifest.xml:31:17-49
+190            <meta-data
+190-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:29:13-31:52
+191                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+191-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:30:17-85
+192                android:value="androidx.startup" />
+192-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:31:17-49
+193        </provider>
+194
+195        <service
+195-->[com.google.firebase:firebase-auth-ktx:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ccae8d4de23b6d474b6f505312814afc\transformed\firebase-auth-ktx-22.3.1\AndroidManifest.xml:8:9-14:19
+196            android:name="com.google.firebase.components.ComponentDiscoveryService"
+196-->[com.google.firebase:firebase-auth-ktx:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ccae8d4de23b6d474b6f505312814afc\transformed\firebase-auth-ktx-22.3.1\AndroidManifest.xml:9:13-84
+197            android:directBootAware="true"
+197-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:32:13-43
+198            android:exported="false" >
+198-->[com.google.firebase:firebase-auth-ktx:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ccae8d4de23b6d474b6f505312814afc\transformed\firebase-auth-ktx-22.3.1\AndroidManifest.xml:10:13-37
+199            <meta-data
+199-->[com.google.firebase:firebase-auth-ktx:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ccae8d4de23b6d474b6f505312814afc\transformed\firebase-auth-ktx-22.3.1\AndroidManifest.xml:11:13-13:85
+200                android:name="com.google.firebase.components:com.google.firebase.auth.ktx.FirebaseAuthLegacyRegistrar"
+200-->[com.google.firebase:firebase-auth-ktx:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ccae8d4de23b6d474b6f505312814afc\transformed\firebase-auth-ktx-22.3.1\AndroidManifest.xml:12:17-119
+201                android:value="com.google.firebase.components.ComponentRegistrar" />
+201-->[com.google.firebase:firebase-auth-ktx:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ccae8d4de23b6d474b6f505312814afc\transformed\firebase-auth-ktx-22.3.1\AndroidManifest.xml:13:17-82
+202            <meta-data
+202-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:69:13-71:85
+203                android:name="com.google.firebase.components:com.google.firebase.auth.FirebaseAuthRegistrar"
+203-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:70:17-109
+204                android:value="com.google.firebase.components.ComponentRegistrar" />
+204-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:71:17-82
+205            <meta-data
+205-->[com.google.firebase:firebase-storage-ktx:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\5a10b3c1b1279575ca87ace0a149a852\transformed\firebase-storage-ktx-20.3.0\AndroidManifest.xml:12:13-14:85
+206                android:name="com.google.firebase.components:com.google.firebase.storage.ktx.FirebaseStorageLegacyRegistrar"
+206-->[com.google.firebase:firebase-storage-ktx:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\5a10b3c1b1279575ca87ace0a149a852\transformed\firebase-storage-ktx-20.3.0\AndroidManifest.xml:13:17-125
+207                android:value="com.google.firebase.components.ComponentRegistrar" />
+207-->[com.google.firebase:firebase-storage-ktx:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\5a10b3c1b1279575ca87ace0a149a852\transformed\firebase-storage-ktx-20.3.0\AndroidManifest.xml:14:17-82
+208            <meta-data
+208-->[com.google.firebase:firebase-storage:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\88aa5b9e7a291f0327c8f7eb86256b6e\transformed\firebase-storage-20.3.0\AndroidManifest.xml:30:13-32:85
+209                android:name="com.google.firebase.components:com.google.firebase.storage.FirebaseStorageKtxRegistrar"
+209-->[com.google.firebase:firebase-storage:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\88aa5b9e7a291f0327c8f7eb86256b6e\transformed\firebase-storage-20.3.0\AndroidManifest.xml:31:17-118
+210                android:value="com.google.firebase.components.ComponentRegistrar" />
+210-->[com.google.firebase:firebase-storage:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\88aa5b9e7a291f0327c8f7eb86256b6e\transformed\firebase-storage-20.3.0\AndroidManifest.xml:32:17-82
+211            <meta-data
+211-->[com.google.firebase:firebase-storage:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\88aa5b9e7a291f0327c8f7eb86256b6e\transformed\firebase-storage-20.3.0\AndroidManifest.xml:33:13-35:85
+212                android:name="com.google.firebase.components:com.google.firebase.storage.StorageRegistrar"
+212-->[com.google.firebase:firebase-storage:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\88aa5b9e7a291f0327c8f7eb86256b6e\transformed\firebase-storage-20.3.0\AndroidManifest.xml:34:17-107
+213                android:value="com.google.firebase.components.ComponentRegistrar" />
+213-->[com.google.firebase:firebase-storage:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\88aa5b9e7a291f0327c8f7eb86256b6e\transformed\firebase-storage-20.3.0\AndroidManifest.xml:35:17-82
+214            <meta-data
+214-->[com.google.firebase:firebase-database-ktx:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3074af335cab84392022111192648b92\transformed\firebase-database-ktx-20.3.0\AndroidManifest.xml:12:13-14:85
+215                android:name="com.google.firebase.components:com.google.firebase.database.ktx.FirebaseDatabaseLegacyRegistrar"
+215-->[com.google.firebase:firebase-database-ktx:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3074af335cab84392022111192648b92\transformed\firebase-database-ktx-20.3.0\AndroidManifest.xml:13:17-127
+216                android:value="com.google.firebase.components.ComponentRegistrar" />
+216-->[com.google.firebase:firebase-database-ktx:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\3074af335cab84392022111192648b92\transformed\firebase-database-ktx-20.3.0\AndroidManifest.xml:14:17-82
+217            <meta-data
+217-->[com.google.firebase:firebase-database:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\e6b1e1e32deb43f183dc5ff9d9a2c090\transformed\firebase-database-20.3.0\AndroidManifest.xml:29:13-31:85
+218                android:name="com.google.firebase.components:com.google.firebase.database.FirebaseDatabaseKtxRegistrar"
+218-->[com.google.firebase:firebase-database:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\e6b1e1e32deb43f183dc5ff9d9a2c090\transformed\firebase-database-20.3.0\AndroidManifest.xml:30:17-120
+219                android:value="com.google.firebase.components.ComponentRegistrar" />
+219-->[com.google.firebase:firebase-database:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\e6b1e1e32deb43f183dc5ff9d9a2c090\transformed\firebase-database-20.3.0\AndroidManifest.xml:31:17-82
+220            <meta-data
+220-->[com.google.firebase:firebase-database:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\e6b1e1e32deb43f183dc5ff9d9a2c090\transformed\firebase-database-20.3.0\AndroidManifest.xml:32:13-34:85
+221                android:name="com.google.firebase.components:com.google.firebase.database.DatabaseRegistrar"
+221-->[com.google.firebase:firebase-database:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\e6b1e1e32deb43f183dc5ff9d9a2c090\transformed\firebase-database-20.3.0\AndroidManifest.xml:33:17-109
+222                android:value="com.google.firebase.components.ComponentRegistrar" />
+222-->[com.google.firebase:firebase-database:20.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\e6b1e1e32deb43f183dc5ff9d9a2c090\transformed\firebase-database-20.3.0\AndroidManifest.xml:34:17-82
+223            <meta-data
+223-->[com.google.firebase:firebase-firestore-ktx:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\704b4cfdc0ff5069796dbcd7a5a7cdd5\transformed\firebase-firestore-ktx-24.10.2\AndroidManifest.xml:12:13-14:85
+224                android:name="com.google.firebase.components:com.google.firebase.firestore.ktx.FirebaseFirestoreLegacyRegistrar"
+224-->[com.google.firebase:firebase-firestore-ktx:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\704b4cfdc0ff5069796dbcd7a5a7cdd5\transformed\firebase-firestore-ktx-24.10.2\AndroidManifest.xml:13:17-129
+225                android:value="com.google.firebase.components.ComponentRegistrar" />
+225-->[com.google.firebase:firebase-firestore-ktx:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\704b4cfdc0ff5069796dbcd7a5a7cdd5\transformed\firebase-firestore-ktx-24.10.2\AndroidManifest.xml:14:17-82
+226            <meta-data
+226-->[com.google.firebase:firebase-firestore:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2f7ea9cdb8a0b6a9441ed5a183c2bd4c\transformed\firebase-firestore-24.10.2\AndroidManifest.xml:17:13-19:85
+227                android:name="com.google.firebase.components:com.google.firebase.firestore.FirebaseFirestoreKtxRegistrar"
+227-->[com.google.firebase:firebase-firestore:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2f7ea9cdb8a0b6a9441ed5a183c2bd4c\transformed\firebase-firestore-24.10.2\AndroidManifest.xml:18:17-122
+228                android:value="com.google.firebase.components.ComponentRegistrar" />
+228-->[com.google.firebase:firebase-firestore:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2f7ea9cdb8a0b6a9441ed5a183c2bd4c\transformed\firebase-firestore-24.10.2\AndroidManifest.xml:19:17-82
+229            <meta-data
+229-->[com.google.firebase:firebase-firestore:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2f7ea9cdb8a0b6a9441ed5a183c2bd4c\transformed\firebase-firestore-24.10.2\AndroidManifest.xml:20:13-22:85
+230                android:name="com.google.firebase.components:com.google.firebase.firestore.FirestoreRegistrar"
+230-->[com.google.firebase:firebase-firestore:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2f7ea9cdb8a0b6a9441ed5a183c2bd4c\transformed\firebase-firestore-24.10.2\AndroidManifest.xml:21:17-111
+231                android:value="com.google.firebase.components.ComponentRegistrar" />
+231-->[com.google.firebase:firebase-firestore:24.10.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2f7ea9cdb8a0b6a9441ed5a183c2bd4c\transformed\firebase-firestore-24.10.2\AndroidManifest.xml:22:17-82
+232            <meta-data
+232-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:57:13-59:85
+233                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingKtxRegistrar"
+233-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:58:17-122
+234                android:value="com.google.firebase.components.ComponentRegistrar" />
+234-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:59:17-82
+235            <meta-data
+235-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:60:13-62:85
+236                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingRegistrar"
+236-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:61:17-119
+237                android:value="com.google.firebase.components.ComponentRegistrar" />
+237-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:62:17-82
+238            <meta-data
+238-->[com.google.firebase:firebase-appcheck:17.1.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\20600270ecd407ddb0fb87ac09894930\transformed\firebase-appcheck-17.1.2\AndroidManifest.xml:25:13-27:85
+239                android:name="com.google.firebase.components:com.google.firebase.appcheck.FirebaseAppCheckKtxRegistrar"
+239-->[com.google.firebase:firebase-appcheck:17.1.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\20600270ecd407ddb0fb87ac09894930\transformed\firebase-appcheck-17.1.2\AndroidManifest.xml:26:17-120
+240                android:value="com.google.firebase.components.ComponentRegistrar" />
+240-->[com.google.firebase:firebase-appcheck:17.1.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\20600270ecd407ddb0fb87ac09894930\transformed\firebase-appcheck-17.1.2\AndroidManifest.xml:27:17-82
+241            <meta-data
+241-->[com.google.firebase:firebase-appcheck:17.1.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\20600270ecd407ddb0fb87ac09894930\transformed\firebase-appcheck-17.1.2\AndroidManifest.xml:28:13-30:85
+242                android:name="com.google.firebase.components:com.google.firebase.appcheck.FirebaseAppCheckRegistrar"
+242-->[com.google.firebase:firebase-appcheck:17.1.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\20600270ecd407ddb0fb87ac09894930\transformed\firebase-appcheck-17.1.2\AndroidManifest.xml:29:17-117
+243                android:value="com.google.firebase.components.ComponentRegistrar" />
+243-->[com.google.firebase:firebase-appcheck:17.1.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\20600270ecd407ddb0fb87ac09894930\transformed\firebase-appcheck-17.1.2\AndroidManifest.xml:30:17-82
+244            <meta-data
+244-->[com.google.firebase:firebase-analytics-ktx:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\12e30ae49a46af23af3747ca6d5f41a7\transformed\firebase-analytics-ktx-21.5.1\AndroidManifest.xml:11:13-13:85
+245                android:name="com.google.firebase.components:com.google.firebase.analytics.ktx.FirebaseAnalyticsLegacyRegistrar"
+245-->[com.google.firebase:firebase-analytics-ktx:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\12e30ae49a46af23af3747ca6d5f41a7\transformed\firebase-analytics-ktx-21.5.1\AndroidManifest.xml:12:17-129
+246                android:value="com.google.firebase.components.ComponentRegistrar" />
+246-->[com.google.firebase:firebase-analytics-ktx:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\12e30ae49a46af23af3747ca6d5f41a7\transformed\firebase-analytics-ktx-21.5.1\AndroidManifest.xml:13:17-82
+247            <meta-data
+247-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:37:13-39:85
+248                android:name="com.google.firebase.components:com.google.firebase.analytics.connector.internal.AnalyticsConnectorRegistrar"
+248-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:38:17-139
+249                android:value="com.google.firebase.components.ComponentRegistrar" />
+249-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:39:17-82
+250            <meta-data
+250-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\15ba12ead935ee9ce5d80f45c6e30172\transformed\firebase-installations-17.2.0\AndroidManifest.xml:15:13-17:85
+251                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsKtxRegistrar"
+251-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\15ba12ead935ee9ce5d80f45c6e30172\transformed\firebase-installations-17.2.0\AndroidManifest.xml:16:17-130
+252                android:value="com.google.firebase.components.ComponentRegistrar" />
+252-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\15ba12ead935ee9ce5d80f45c6e30172\transformed\firebase-installations-17.2.0\AndroidManifest.xml:17:17-82
+253            <meta-data
+253-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\15ba12ead935ee9ce5d80f45c6e30172\transformed\firebase-installations-17.2.0\AndroidManifest.xml:18:13-20:85
+254                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsRegistrar"
+254-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\15ba12ead935ee9ce5d80f45c6e30172\transformed\firebase-installations-17.2.0\AndroidManifest.xml:19:17-127
+255                android:value="com.google.firebase.components.ComponentRegistrar" />
+255-->[com.google.firebase:firebase-installations:17.2.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\15ba12ead935ee9ce5d80f45c6e30172\transformed\firebase-installations-17.2.0\AndroidManifest.xml:20:17-82
+256            <meta-data
+256-->[com.google.firebase:firebase-common-ktx:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\048d2994ab9e0aa2430c51bb81cd9d9a\transformed\firebase-common-ktx-20.4.2\AndroidManifest.xml:12:13-14:85
+257                android:name="com.google.firebase.components:com.google.firebase.ktx.FirebaseCommonLegacyRegistrar"
+257-->[com.google.firebase:firebase-common-ktx:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\048d2994ab9e0aa2430c51bb81cd9d9a\transformed\firebase-common-ktx-20.4.2\AndroidManifest.xml:13:17-116
+258                android:value="com.google.firebase.components.ComponentRegistrar" />
+258-->[com.google.firebase:firebase-common-ktx:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\048d2994ab9e0aa2430c51bb81cd9d9a\transformed\firebase-common-ktx-20.4.2\AndroidManifest.xml:14:17-82
+259            <meta-data
+259-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:35:13-37:85
+260                android:name="com.google.firebase.components:com.google.firebase.FirebaseCommonKtxRegistrar"
+260-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:36:17-109
+261                android:value="com.google.firebase.components.ComponentRegistrar" />
+261-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:37:17-82
+262            <meta-data
+262-->[com.google.firebase:firebase-datatransport:18.1.7] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\053f7fb3b176b5dd8215ddf29a7e1cd5\transformed\firebase-datatransport-18.1.7\AndroidManifest.xml:27:13-29:85
+263                android:name="com.google.firebase.components:com.google.firebase.datatransport.TransportRegistrar"
+263-->[com.google.firebase:firebase-datatransport:18.1.7] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\053f7fb3b176b5dd8215ddf29a7e1cd5\transformed\firebase-datatransport-18.1.7\AndroidManifest.xml:28:17-115
+264                android:value="com.google.firebase.components.ComponentRegistrar" />
+264-->[com.google.firebase:firebase-datatransport:18.1.7] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\053f7fb3b176b5dd8215ddf29a7e1cd5\transformed\firebase-datatransport-18.1.7\AndroidManifest.xml:29:17-82
+265        </service>
+266
+267        <activity
+267-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:29:9-46:20
+268            android:name="com.google.firebase.auth.internal.GenericIdpActivity"
+268-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:30:13-80
+269            android:excludeFromRecents="true"
+269-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:31:13-46
+270            android:exported="true"
+270-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:32:13-36
+271            android:launchMode="singleTask"
+271-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:33:13-44
+272            android:theme="@android:style/Theme.Translucent.NoTitleBar" >
+272-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:34:13-72
+273            <intent-filter>
+273-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:35:13-45:29
+274                <action android:name="android.intent.action.VIEW" />
+274-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:76:17-69
+274-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:76:25-66
+275
+276                <category android:name="android.intent.category.DEFAULT" />
+276-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:38:17-76
+276-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:38:27-73
+277                <category android:name="android.intent.category.BROWSABLE" />
+277-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:39:17-78
+277-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:39:27-75
+278
+279                <data
+279-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:41:17-44:51
+280                    android:host="firebase.auth"
+280-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:42:21-49
+281                    android:path="/"
+281-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:43:21-37
+282                    android:scheme="genericidp" />
+282-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:44:21-48
+283            </intent-filter>
+284        </activity>
+285        <activity
+285-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:47:9-64:20
+286            android:name="com.google.firebase.auth.internal.RecaptchaActivity"
+286-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:48:13-79
+287            android:excludeFromRecents="true"
+287-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:49:13-46
+288            android:exported="true"
+288-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:50:13-36
+289            android:launchMode="singleTask"
+289-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:51:13-44
+290            android:theme="@android:style/Theme.Translucent.NoTitleBar" >
+290-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:52:13-72
+291            <intent-filter>
+291-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:53:13-63:29
+292                <action android:name="android.intent.action.VIEW" />
+292-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:76:17-69
+292-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:76:25-66
+293
+294                <category android:name="android.intent.category.DEFAULT" />
+294-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:38:17-76
+294-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:38:27-73
+295                <category android:name="android.intent.category.BROWSABLE" />
+295-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:39:17-78
+295-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:39:27-75
+296
+297                <data
+297-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:41:17-44:51
+298                    android:host="firebase.auth"
+298-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:42:21-49
+299                    android:path="/"
+299-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:43:21-37
+300                    android:scheme="recaptcha" />
+300-->[com.google.firebase:firebase-auth:22.3.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\0a90e04ed6333404bc1fd1a362190f5f\transformed\firebase-auth-22.3.1\AndroidManifest.xml:44:21-48
+301            </intent-filter>
+302        </activity>
+303
+304        <receiver
+304-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:29:9-40:20
+305            android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver"
+305-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:30:13-78
+306            android:exported="true"
+306-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:31:13-36
+307            android:permission="com.google.android.c2dm.permission.SEND" >
+307-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:32:13-73
+308            <intent-filter>
+308-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:33:13-35:29
+309                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+309-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:56:17-81
+309-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:56:25-78
+310            </intent-filter>
+311
+312            <meta-data
+312-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:37:13-39:40
+313                android:name="com.google.android.gms.cloudmessaging.FINISHED_AFTER_HANDLED"
+313-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:38:17-92
+314                android:value="true" />
+314-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:39:17-37
+315        </receiver>
+316        <!--
+317             FirebaseMessagingService performs security checks at runtime,
+318             but set to not exported to explicitly avoid allowing another app to call it.
+319        -->
+320        <service
+320-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:46:9-53:19
+321            android:name="com.google.firebase.messaging.FirebaseMessagingService"
+321-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:47:13-82
+322            android:directBootAware="true"
+322-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:48:13-43
+323            android:exported="false" >
+323-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:49:13-37
+324            <intent-filter android:priority="-500" >
+324-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:50:13-52:29
+324-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:50:28-51
+325                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+325-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:51:17-78
+325-->[com.google.firebase:firebase-messaging:23.4.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\f8f56f87f660c22263f33f92d18663bb\transformed\firebase-messaging-23.4.1\AndroidManifest.xml:51:25-75
+326            </intent-filter>
+327        </service>
+328
+329        <activity
+329-->[com.google.android.gms:play-services-base:18.1.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\42dca71200206479effd60c9037c1b81\transformed\play-services-base-18.1.0\AndroidManifest.xml:20:9-22:45
+330            android:name="com.google.android.gms.common.api.GoogleApiActivity"
+330-->[com.google.android.gms:play-services-base:18.1.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\42dca71200206479effd60c9037c1b81\transformed\play-services-base-18.1.0\AndroidManifest.xml:20:19-85
+331            android:exported="false"
+331-->[com.google.android.gms:play-services-base:18.1.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\42dca71200206479effd60c9037c1b81\transformed\play-services-base-18.1.0\AndroidManifest.xml:22:19-43
+332            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+332-->[com.google.android.gms:play-services-base:18.1.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\42dca71200206479effd60c9037c1b81\transformed\play-services-base-18.1.0\AndroidManifest.xml:21:19-78
+333
+334        <property
+334-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:30:9-32:61
+335            android:name="android.adservices.AD_SERVICES_CONFIG"
+335-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:31:13-65
+336            android:resource="@xml/ga_ad_services_config" />
+336-->[com.google.android.gms:play-services-measurement-api:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\70d49f699695977d0162d63637023229\transformed\play-services-measurement-api-21.5.1\AndroidManifest.xml:32:13-58
+337
+338        <provider
+338-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:23:9-28:39
+339            android:name="com.google.firebase.provider.FirebaseInitProvider"
+339-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:24:13-77
+340            android:authorities="com.revontech.tv.firebaseinitprovider"
+340-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:25:13-72
+341            android:directBootAware="true"
+341-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:26:13-43
+342            android:exported="false"
+342-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:27:13-37
+343            android:initOrder="100" />
+343-->[com.google.firebase:firebase-common:20.4.2] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\ea9597461dae5d6875aa2c665bee3fc0\transformed\firebase-common-20.4.2\AndroidManifest.xml:28:13-36
+344
+345        <receiver
+345-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:29:9-33:20
+346            android:name="com.google.android.gms.measurement.AppMeasurementReceiver"
+346-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:30:13-85
+347            android:enabled="true"
+347-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:31:13-35
+348            android:exported="false" >
+348-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:32:13-37
+349        </receiver>
+350
+351        <service
+351-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:35:9-38:40
+352            android:name="com.google.android.gms.measurement.AppMeasurementService"
+352-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:36:13-84
+353            android:enabled="true"
+353-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:37:13-35
+354            android:exported="false" />
+354-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:38:13-37
+355        <service
+355-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:39:9-43:72
+356            android:name="com.google.android.gms.measurement.AppMeasurementJobService"
+356-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:40:13-87
+357            android:enabled="true"
+357-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:41:13-35
+358            android:exported="false"
+358-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:42:13-37
+359            android:permission="android.permission.BIND_JOB_SERVICE" />
+359-->[com.google.android.gms:play-services-measurement:21.5.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\7edb43d906d87c6e7929a238770e2879\transformed\play-services-measurement-21.5.1\AndroidManifest.xml:43:13-69
+360        <service
+360-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:39:9-45:35
+361            android:name="androidx.work.impl.background.systemalarm.SystemAlarmService"
+361-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:40:13-88
+362            android:directBootAware="false"
+362-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:41:13-44
+363            android:enabled="@bool/enable_system_alarm_service_default"
+363-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:42:13-72
+364            android:exported="false" />
+364-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:43:13-37
+365        <service
+365-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:46:9-52:35
+366            android:name="androidx.work.impl.background.systemjob.SystemJobService"
+366-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:47:13-84
+367            android:directBootAware="false"
+367-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:48:13-44
+368            android:enabled="@bool/enable_system_job_service_default"
+368-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:49:13-70
+369            android:exported="true"
+369-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:50:13-36
+370            android:permission="android.permission.BIND_JOB_SERVICE" />
+370-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:51:13-69
+371        <service
+371-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:53:9-59:35
+372            android:name="androidx.work.impl.foreground.SystemForegroundService"
+372-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:54:13-81
+373            android:directBootAware="false"
+373-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:55:13-44
+374            android:enabled="@bool/enable_system_foreground_service_default"
+374-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:56:13-77
+375            android:exported="false" />
+375-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:57:13-37
+376
+377        <receiver
+377-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:61:9-66:35
+378            android:name="androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver"
+378-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:62:13-88
+379            android:directBootAware="false"
+379-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:63:13-44
+380            android:enabled="true"
+380-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:64:13-35
+381            android:exported="false" />
+381-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:65:13-37
+382        <receiver
+382-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:67:9-77:20
+383            android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy"
+383-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:68:13-106
+384            android:directBootAware="false"
+384-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:69:13-44
+385            android:enabled="false"
+385-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:70:13-36
+386            android:exported="false" >
+386-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:71:13-37
+387            <intent-filter>
+387-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:73:13-76:29
+388                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+388-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:74:17-87
+388-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:74:25-84
+389                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+389-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:75:17-90
+389-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:75:25-87
+390            </intent-filter>
+391        </receiver>
+392        <receiver
+392-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:78:9-88:20
+393            android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy"
+393-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:79:13-104
+394            android:directBootAware="false"
+394-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:80:13-44
+395            android:enabled="false"
+395-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:81:13-36
+396            android:exported="false" >
+396-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:82:13-37
+397            <intent-filter>
+397-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:84:13-87:29
+398                <action android:name="android.intent.action.BATTERY_OKAY" />
+398-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:85:17-77
+398-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:85:25-74
+399                <action android:name="android.intent.action.BATTERY_LOW" />
+399-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:86:17-76
+399-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:86:25-73
+400            </intent-filter>
+401        </receiver>
+402        <receiver
+402-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:89:9-99:20
+403            android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$StorageNotLowProxy"
+403-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:90:13-104
+404            android:directBootAware="false"
+404-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:91:13-44
+405            android:enabled="false"
+405-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:92:13-36
+406            android:exported="false" >
+406-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:93:13-37
+407            <intent-filter>
+407-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:95:13-98:29
+408                <action android:name="android.intent.action.DEVICE_STORAGE_LOW" />
+408-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:96:17-83
+408-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:96:25-80
+409                <action android:name="android.intent.action.DEVICE_STORAGE_OK" />
+409-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:97:17-82
+409-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:97:25-79
+410            </intent-filter>
+411        </receiver>
+412        <receiver
+412-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:100:9-109:20
+413            android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$NetworkStateProxy"
+413-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:101:13-103
+414            android:directBootAware="false"
+414-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:102:13-44
+415            android:enabled="false"
+415-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:103:13-36
+416            android:exported="false" >
+416-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:104:13-37
+417            <intent-filter>
+417-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:106:13-108:29
+418                <action android:name="android.net.conn.CONNECTIVITY_CHANGE" />
+418-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:107:17-79
+418-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:107:25-76
+419            </intent-filter>
+420        </receiver>
+421        <receiver
+421-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:110:9-121:20
+422            android:name="androidx.work.impl.background.systemalarm.RescheduleReceiver"
+422-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:111:13-88
+423            android:directBootAware="false"
+423-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:112:13-44
+424            android:enabled="false"
+424-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:113:13-36
+425            android:exported="false" >
+425-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:114:13-37
+426            <intent-filter>
+426-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:116:13-120:29
+427                <action android:name="android.intent.action.BOOT_COMPLETED" />
+427-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:87:17-79
+427-->[com.onesignal:notifications:5.1.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\2a9827e637b899f81425031a162accc8\transformed\notifications-5.1.1\AndroidManifest.xml:87:25-76
+428                <action android:name="android.intent.action.TIME_SET" />
+428-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:118:17-73
+428-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:118:25-70
+429                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+429-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:119:17-81
+429-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:119:25-78
+430            </intent-filter>
+431        </receiver>
+432        <receiver
+432-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:122:9-131:20
+433            android:name="androidx.work.impl.background.systemalarm.ConstraintProxyUpdateReceiver"
+433-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:123:13-99
+434            android:directBootAware="false"
+434-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:124:13-44
+435            android:enabled="@bool/enable_system_alarm_service_default"
+435-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:125:13-72
+436            android:exported="false" >
+436-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:126:13-37
+437            <intent-filter>
+437-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:128:13-130:29
+438                <action android:name="androidx.work.impl.background.systemalarm.UpdateProxies" />
+438-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:129:17-98
+438-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:129:25-95
+439            </intent-filter>
+440        </receiver>
+441        <receiver
+441-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:132:9-142:20
+442            android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver"
+442-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:133:13-78
+443            android:directBootAware="false"
+443-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:134:13-44
+444            android:enabled="true"
+444-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:135:13-35
+445            android:exported="true"
+445-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:136:13-36
+446            android:permission="android.permission.DUMP" >
+446-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:137:13-57
+447            <intent-filter>
+447-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:139:13-141:29
+448                <action android:name="androidx.work.diagnostics.REQUEST_DIAGNOSTICS" />
+448-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:140:17-88
+448-->[androidx.work:work-runtime:2.8.1] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\402f63cd6c47e14d827797d347365276\transformed\work-runtime-2.8.1\AndroidManifest.xml:140:25-85
+449            </intent-filter>
+450        </receiver>
+451
+452        <uses-library
+452-->[androidx.privacysandbox.ads:ads-adservices:1.0.0-beta05] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9b67dadf814772b67aba197d657a34da\transformed\ads-adservices-1.0.0-beta05\AndroidManifest.xml:23:9-25:40
+453            android:name="android.ext.adservices"
+453-->[androidx.privacysandbox.ads:ads-adservices:1.0.0-beta05] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9b67dadf814772b67aba197d657a34da\transformed\ads-adservices-1.0.0-beta05\AndroidManifest.xml:24:13-50
+454            android:required="false" />
+454-->[androidx.privacysandbox.ads:ads-adservices:1.0.0-beta05] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9b67dadf814772b67aba197d657a34da\transformed\ads-adservices-1.0.0-beta05\AndroidManifest.xml:25:13-37
+455
+456        <meta-data
+456-->[com.google.android.gms:play-services-basement:18.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\1200a862f79b62dd3f594c46559e9af8\transformed\play-services-basement-18.3.0\AndroidManifest.xml:21:9-23:69
+457            android:name="com.google.android.gms.version"
+457-->[com.google.android.gms:play-services-basement:18.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\1200a862f79b62dd3f594c46559e9af8\transformed\play-services-basement-18.3.0\AndroidManifest.xml:22:13-58
+458            android:value="@integer/google_play_services_version" />
+458-->[com.google.android.gms:play-services-basement:18.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\1200a862f79b62dd3f594c46559e9af8\transformed\play-services-basement-18.3.0\AndroidManifest.xml:23:13-66
+459
+460        <service
+460-->[androidx.room:room-runtime:2.5.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\cb89e3310e69590f2d8956ee09291386\transformed\room-runtime-2.5.0\AndroidManifest.xml:24:9-28:63
+461            android:name="androidx.room.MultiInstanceInvalidationService"
+461-->[androidx.room:room-runtime:2.5.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\cb89e3310e69590f2d8956ee09291386\transformed\room-runtime-2.5.0\AndroidManifest.xml:25:13-74
+462            android:directBootAware="true"
+462-->[androidx.room:room-runtime:2.5.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\cb89e3310e69590f2d8956ee09291386\transformed\room-runtime-2.5.0\AndroidManifest.xml:26:13-43
+463            android:exported="false" />
+463-->[androidx.room:room-runtime:2.5.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\cb89e3310e69590f2d8956ee09291386\transformed\room-runtime-2.5.0\AndroidManifest.xml:27:13-37
+464
+465        <receiver
+465-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:34:9-52:20
+466            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+466-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:35:13-76
+467            android:directBootAware="false"
+467-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:36:13-44
+468            android:enabled="true"
+468-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:37:13-35
+469            android:exported="true"
+469-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:38:13-36
+470            android:permission="android.permission.DUMP" >
+470-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:39:13-57
+471            <intent-filter>
+471-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:40:13-42:29
+472                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+472-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:41:17-91
+472-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:41:25-88
+473            </intent-filter>
+474            <intent-filter>
+474-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:43:13-45:29
+475                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+475-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:44:17-85
+475-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:44:25-82
+476            </intent-filter>
+477            <intent-filter>
+477-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:46:13-48:29
+478                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+478-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:47:17-88
+478-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:47:25-85
+479            </intent-filter>
+480            <intent-filter>
+480-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:49:13-51:29
+481                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+481-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:50:17-95
+481-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\27b8fae3abb42dc446e51e1ab72a13f1\transformed\profileinstaller-1.3.0\AndroidManifest.xml:50:25-92
+482            </intent-filter>
+483        </receiver>
+484
+485        <service
+485-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9958ae358ab903b2313945ad8294c36a\transformed\transport-backend-cct-3.1.8\AndroidManifest.xml:28:9-34:19
+486            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+486-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9958ae358ab903b2313945ad8294c36a\transformed\transport-backend-cct-3.1.8\AndroidManifest.xml:29:13-103
+487            android:exported="false" >
+487-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9958ae358ab903b2313945ad8294c36a\transformed\transport-backend-cct-3.1.8\AndroidManifest.xml:30:13-37
+488            <meta-data
+488-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9958ae358ab903b2313945ad8294c36a\transformed\transport-backend-cct-3.1.8\AndroidManifest.xml:31:13-33:39
+489                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+489-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9958ae358ab903b2313945ad8294c36a\transformed\transport-backend-cct-3.1.8\AndroidManifest.xml:32:17-94
+490                android:value="cct" />
+490-->[com.google.android.datatransport:transport-backend-cct:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\9958ae358ab903b2313945ad8294c36a\transformed\transport-backend-cct-3.1.8\AndroidManifest.xml:33:17-36
+491        </service>
+492        <service
+492-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:26:9-30:19
+493            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+493-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:27:13-117
+494            android:exported="false"
+494-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:28:13-37
+495            android:permission="android.permission.BIND_JOB_SERVICE" >
+495-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:29:13-69
+496        </service>
+497
+498        <receiver
+498-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:32:9-34:40
+499            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+499-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:33:13-132
+500            android:exported="false" />
+500-->[com.google.android.datatransport:transport-runtime:3.1.8] C:\Users\RUKN AL BAB\.gradle\caches\transforms-3\68c4c190b8d97e53a8689efc57961e40\transformed\transport-runtime-3.1.8\AndroidManifest.xml:34:13-37
+501    </application>
+502
+503</manifest>
