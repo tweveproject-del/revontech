@@ -173,40 +173,57 @@ export default function Player() {
    * tweve.online endpoint. Keeps token state fresh so the next playback
    * attempt always uses a valid token. Runs in the background regardless
    * of playback state.
+   *
+   * If the direct fetch fails (most commonly a CORS error because the
+   * upstream API doesn't send Access-Control-Allow-Origin), it falls back
+   * to a public CORS proxy. The proper long-term fix is for the upstream
+   * API to send CORS headers itself.
    */
   useEffect(() => {
     const TOKEN_URL = 'https://www.tweve.online/api/cdn-token';
+    const PROXY_PREFIX = 'https://corsproxy.io/?url=';
     const INTERVAL_MS = 2.5 * 60 * 1000; // 2.5 minutes
 
-    const fetchFromApi = async () => {
+    const parseTokenResponse = (raw: string): string => {
+      let value = '';
       try {
-        const res = await fetch(TOKEN_URL, { cache: 'no-store' });
-        if (!res.ok) {
-          console.warn(`⚠️ Token API responded ${res.status}`);
+        const json = JSON.parse(raw);
+        value = json.token || json.value || json.cdntoken || json.data || '';
+      } catch {
+        value = raw;
+      }
+      return (value || '').trim().replace(/^"|"$/g, '');
+    };
+
+    const tryFetch = async (url: string): Promise<string> => {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const value = parseTokenResponse(text);
+      if (!value || value.length < 10) throw new Error('empty token');
+      return value;
+    };
+
+    const fetchFromApi = async () => {
+      let value = '';
+      // 1) Direct request — works only if the API sends CORS headers
+      try {
+        value = await tryFetch(TOKEN_URL);
+      } catch (e) {
+        // 2) Fallback to a CORS proxy
+        try {
+          value = await tryFetch(PROXY_PREFIX + encodeURIComponent(TOKEN_URL));
+        } catch (proxyErr) {
+          console.warn('⚠️ Token auto-refresh failed (direct + proxy):', proxyErr);
           return;
         }
-        // The endpoint may return either a plain string or JSON like
-        // { token: "..." } / { value: "..." } / { cdntoken: "..." }
-        const text = await res.text();
-        let value = '';
-        try {
-          const json = JSON.parse(text);
-          value = json.token || json.value || json.cdntoken || json.data || '';
-        } catch {
-          value = text;
-        }
-        value = (value || '').trim().replace(/^"|"$/g, '');
-        if (value && value.length > 10) {
-          setToken(prev => {
-            if (prev !== value) {
-              console.log('🔁 Auto-refreshed CDN token');
-            }
-            return value;
-          });
-        }
-      } catch (err) {
-        console.warn('⚠️ Token auto-refresh failed:', err);
       }
+      setToken(prev => {
+        if (prev !== value) {
+          console.log('🔁 Auto-refreshed CDN token');
+        }
+        return value;
+      });
     };
 
     // Fetch immediately on mount, then on interval

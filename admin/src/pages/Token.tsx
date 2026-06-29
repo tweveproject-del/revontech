@@ -79,21 +79,36 @@ export default function AdminToken() {
     }
   };
 
-  /** Pulls the latest CDN token from the tweve.online API. */
+  /** Pulls the latest CDN token from the tweve.online API. Falls back to a CORS proxy if direct fails. */
   const fetchFromApi = async (): Promise<string> => {
-    const res = await fetch(TOKEN_API_URL, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`API responded ${res.status}`);
-    const text = await res.text();
-    let value = '';
+    const PROXY_PREFIX = 'https://corsproxy.io/?url=';
+
+    const parse = (raw: string): string => {
+      let value = '';
+      try {
+        const json = JSON.parse(raw);
+        value = json.token || json.value || json.cdntoken || json.data || '';
+      } catch {
+        value = raw;
+      }
+      return (value || '').trim().replace(/^"|"$/g, '');
+    };
+
+    const attempt = async (url: string): Promise<string> => {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const value = parse(text);
+      if (!value || value.length < 10) throw new Error('empty token');
+      return value;
+    };
+
     try {
-      const json = JSON.parse(text);
-      value = json.token || json.value || json.cdntoken || json.data || '';
-    } catch {
-      value = text;
+      return await attempt(TOKEN_API_URL);
+    } catch (e) {
+      // CORS or other error — fallback to public proxy
+      return await attempt(PROXY_PREFIX + encodeURIComponent(TOKEN_API_URL));
     }
-    value = (value || '').trim().replace(/^"|"$/g, '');
-    if (!value || value.length < 10) throw new Error('Empty or invalid token in response');
-    return value;
   };
 
   /** Save (or update) the token in Firestore. */
