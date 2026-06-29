@@ -1,22 +1,20 @@
-import { useEffect, useState, useCallback } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import Header from '@/components/Header';
-import { Film, Loader2, AlertCircle, RefreshCw, Search, ChevronRight } from 'lucide-react';
+import { Film, AlertCircle, RefreshCw, Search, Loader2 } from 'lucide-react';
 
 /**
- * Native Movies catalog backed by netswahili.com.
+ * Native Movies catalog.
  *
- * Movies are scraped on the fly from netswahili.com via a public CORS
- * proxy (proxy.cors.sh), then rendered with native Revontech UI. Users
- * never see netswahili.com branding — only the Revontech experience.
- *
- * The proxy is needed because netswahili.com does not send
- * Access-Control-Allow-Origin headers, so browsers block direct fetches.
+ * Movies are fetched at runtime through an upstream content API and rendered
+ * with our own UI. The upstream source is intentionally hidden from the user.
  */
 
-const SOURCE_ORIGIN = 'https://netswahili.com';
-const CORS_PROXY = 'https://proxy.cors.sh/';
-const PROXIED = (url: string) => CORS_PROXY + url;
+const UPSTREAM = 'https://netswahili.com';
+const PROXY = 'https://proxy.cors.sh/';
+const PAGE_SIZE = 10;
+const INITIAL_PAGES = 5;       // 50 movies on first load
+const LISTING_TYPE = 'latest'; // upstream listing type
 
 interface MovieCard {
   slug: string;
@@ -25,65 +23,102 @@ interface MovieCard {
   type: string;
 }
 
-/** Parse the netswahili HTML listing into a clean array of movie cards. */
-function parseListing(html: string): MovieCard[] {
+function parseCards(html: string, dedupe: Set<string>): MovieCard[] {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
-
   const cards: MovieCard[] = [];
-  const seenSlugs = new Set<string>();
-
   doc.querySelectorAll('.post-card').forEach((card) => {
-    // The anchor can be EITHER an ancestor (on /all/latest) OR a child
-    // (on the homepage). Handle both layouts.
     const ancestorAnchor = card.closest('a') as HTMLAnchorElement | null;
     const childAnchor = card.querySelector('a[href*="/post/"]') as HTMLAnchorElement | null;
     const linkEl = ancestorAnchor || childAnchor;
     const href = linkEl?.getAttribute('href') || '';
     const slugMatch = href.match(/\/post\/([^/?#]+)/);
-    const slug = slugMatch ? slugMatch[1] : '';
-    if (!slug || seenSlugs.has(slug)) return;
-    seenSlugs.add(slug);
-
-    const imgEl = card.querySelector('img');
-    const titleEl = card.querySelector('.post-title');
-    const typeEl = card.querySelector('.type');
+    const slug = slugMatch?.[1];
+    if (!slug || dedupe.has(slug)) return;
+    dedupe.add(slug);
 
     cards.push({
       slug,
-      title: titleEl?.textContent?.trim() || slug.replace(/-/g, ' '),
-      poster: imgEl?.getAttribute('src') || '',
-      type: typeEl?.textContent?.trim() || 'Movie',
+      title:
+        card.querySelector('.post-title')?.textContent?.trim() ||
+        slug.replace(/-/g, ' '),
+      poster: card.querySelector('img')?.getAttribute('src') || '',
+      type: card.querySelector('.type')?.textContent?.trim() || 'Movie',
     });
   });
-
   return cards;
 }
 
+async function fetchPage(offset: number): Promise<string> {
+  // First page: full HTML at /all/latest. Subsequent pages: pagination API.
+  const url =
+    offset === 0
+      ? `${PROXY}${UPSTREAM}/all/latest`
+      : `${PROXY}${UPSTREAM}/data/fetch_post.php`;
+
+  const init: RequestInit =
+    offset === 0
+      ? {}
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `starting=${offset}&type=${encodeURIComponent(LISTING_TYPE)}`,
+        };
+
+  const res = await fetch(url, init);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
+
 export default function Movies() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [movies, setMovies] = useState<MovieCard[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
+  const [endReached, setEndReached] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const fetchMovies = useCallback(async () => {
+  // Internal counters that survive re-renders without re-triggering effects
+  const offsetRef = useRef(0);
+  const seenRef = useRef<Set<string>>(new Set());
+
+  const initialLoad = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setMovies([]);
+    setEndReached(false);
+    offsetRef.current = 0;
+    seenRef.current = new Set();
+
     try {
-      const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/`), {
-        headers: { 'x-requested-with': 'XMLHttpRequest' },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const html = await res.text();
-      const parsed = parseListing(html);
-      if (parsed.length === 0) {
-        throw new Error('Could not parse any movies from the source');
+      // Load the first page synchronously, then the next few in parallel
+      const firstHtml = await fetchPage(0);
+      const firstBatch = parseCards(firstHtml, seenRef.current);
+      offsetRef.current = PAGE_SIZE;
+      setMovies(firstBatch);
+
+      if (firstBatch.length === 0) {
+        throw new Error('Hakuna movies kupatikana');
       }
-      setMovies(parsed);
+
+      const morePromises: Promise<MovieCard[]>[] = [];
+      for (let i = 1; i < INITIAL_PAGES; i++) {
+        morePromises.push(
+          fetchPage(i * PAGE_SIZE).then((html) => parseCards(html, seenRef.current)),
+        );
+      }
+      const moreResults = await Promise.allSettled(morePromises);
+      const combined: MovieCard[] = [];
+      moreResults.forEach((r) => {
+        if (r.status === 'fulfilled') combined.push(...r.value);
+      });
+      if (combined.length > 0) {
+        setMovies((prev) => [...prev, ...combined]);
+        offsetRef.current = INITIAL_PAGES * PAGE_SIZE;
+      }
     } catch (e: any) {
       console.error('Movies fetch failed:', e);
       setError(e?.message || 'Imeshindwa kupakua movies. Jaribu tena.');
@@ -92,22 +127,38 @@ export default function Movies() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchMovies();
-  }, [fetchMovies, refreshKey]);
+  const loadMore = useCallback(async () => {
+    if (loadingMore || endReached) return;
+    setLoadingMore(true);
+    try {
+      const next = offsetRef.current;
+      const html = await fetchPage(next);
+      const batch = parseCards(html, seenRef.current);
+      offsetRef.current = next + PAGE_SIZE;
+      if (batch.length === 0) {
+        setEndReached(true);
+      } else {
+        setMovies((prev) => [...prev, ...batch]);
+      }
+    } catch (e) {
+      console.error('Load more failed:', e);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, endReached]);
 
-  // Filter on search
+  useEffect(() => {
+    initialLoad();
+  }, [initialLoad, refreshKey]);
+
   const filtered = searchTerm.trim()
-    ? movies.filter((m) =>
-        m.title.toLowerCase().includes(searchTerm.toLowerCase()),
-      )
+    ? movies.filter((m) => m.title.toLowerCase().includes(searchTerm.toLowerCase()))
     : movies;
 
   return (
     <div className="min-h-screen bg-background pb-24">
       <Header />
 
-      {/* Page hero */}
       <div className="px-3 pt-4 pb-3">
         <div className="flex items-center gap-3 mb-3">
           <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center">
@@ -119,16 +170,17 @@ export default function Movies() {
               Filamu zilizotafsiriwa Kiswahili
             </p>
           </div>
-          <button
-            onClick={() => setRefreshKey((k) => k + 1)}
-            className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          {!loading && (
+            <button
+              onClick={() => setRefreshKey((k) => k + 1)}
+              className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              title="Refresh"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* Search */}
         <div className="flex items-center gap-2 bg-muted rounded-xl px-3 py-2">
           <Search className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           <input
@@ -136,19 +188,22 @@ export default function Movies() {
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
-              if (e.target.value) {
-                setSearchParams({ q: e.target.value });
-              } else {
-                setSearchParams({});
-              }
+              if (e.target.value) setSearchParams({ q: e.target.value });
+              else setSearchParams({});
             }}
             placeholder="Tafuta movie..."
             className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
           />
         </div>
+
+        {!loading && movies.length > 0 && (
+          <p className="text-[10px] text-muted-foreground mt-2 px-1">
+            Onyesho la movies <span className="font-bold text-primary">{filtered.length}</span>
+            {searchTerm && ` (kati ya ${movies.length})`}
+          </p>
+        )}
       </div>
 
-      {/* Grid */}
       <div className="px-3">
         {loading ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
@@ -177,57 +232,70 @@ export default function Movies() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-            {filtered.map((movie) => (
-              <Link
-                key={movie.slug}
-                to={`/movies/${movie.slug}`}
-                className="cyber-card rounded-xl overflow-hidden cursor-pointer group relative flex flex-col"
-              >
-                <div className="absolute top-2 right-2 z-10 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/90 text-primary-foreground">
-                  {movie.type.toUpperCase()}
-                </div>
-                <div className="w-full aspect-[2/3] bg-muted/30 overflow-hidden relative">
-                  {movie.poster ? (
-                    <img
-                      src={movie.poster}
-                      alt={movie.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Film className="w-10 h-10 text-muted-foreground opacity-40" />
-                    </div>
-                  )}
-                </div>
-                <div className="px-3 py-2.5 border-t border-border">
-                  <p className="text-[12px] font-bold text-foreground leading-tight line-clamp-2">
-                    {movie.title}
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+              {filtered.map((movie) => (
+                <Link
+                  key={movie.slug}
+                  to={`/movies/${movie.slug}`}
+                  className="cyber-card rounded-xl overflow-hidden cursor-pointer group relative flex flex-col"
+                >
+                  <div className="absolute top-2 right-2 z-10 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/90 text-primary-foreground">
+                    {movie.type.toUpperCase()}
+                  </div>
+                  <div className="w-full aspect-[2/3] bg-muted/30 overflow-hidden relative">
+                    {movie.poster ? (
+                      <img
+                        src={movie.poster}
+                        alt={movie.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Film className="w-10 h-10 text-muted-foreground opacity-40" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="px-3 py-2.5 border-t border-border">
+                    <p className="text-[12px] font-bold text-foreground leading-tight line-clamp-2">
+                      {movie.title}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
 
-      {/* Footer credit */}
-      <div className="px-4 pt-8 pb-2 text-center">
-        <p className="text-[10px] text-muted-foreground">
-          Movies catalog from{' '}
-          <a
-            href={SOURCE_ORIGIN}
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary hover:underline font-bold"
-          >
-            netswahili.com
-          </a>
-        </p>
+            {/* Load more — only when not searching */}
+            {!searchTerm && (
+              <div className="flex justify-center pt-6">
+                {endReached ? (
+                  <p className="text-xs text-muted-foreground font-bold">
+                    Umefika mwisho wa orodha
+                  </p>
+                ) : (
+                  <button
+                    onClick={loadMore}
+                    disabled={loadingMore}
+                    className="px-5 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary font-black text-sm transition-colors disabled:opacity-60 flex items-center gap-2"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Inapakua...
+                      </>
+                    ) : (
+                      <>Pakua Zaidi</>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

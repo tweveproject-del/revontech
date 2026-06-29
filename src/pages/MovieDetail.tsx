@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import Header from '@/components/Header';
-import { ChevronLeft, Play, Film, AlertCircle, Loader2, RefreshCw, ExternalLink } from 'lucide-react';
+import { ChevronLeft, Play, Film, AlertCircle, RefreshCw } from 'lucide-react';
 
 const SOURCE_ORIGIN = 'https://netswahili.com';
 const CORS_PROXY = 'https://proxy.cors.sh/';
@@ -130,18 +130,6 @@ export default function MovieDetail() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <span className="text-xs font-bold text-muted-foreground">Rudi kwa Movies</span>
-          <div className="flex-1" />
-          {data && (
-            <a
-              href={`${SOURCE_ORIGIN}/post/${slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-              title="Source"
-            >
-              <ExternalLink className="w-4 h-4" />
-            </a>
-          )}
         </div>
 
         {loading ? (
@@ -253,6 +241,7 @@ export default function MovieDetail() {
                               src={r.poster}
                               alt={r.title}
                               loading="lazy"
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                             />
                           )}
