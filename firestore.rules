@@ -30,11 +30,26 @@ service cloud.firestore {
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    //  ADMINS — locked completely from client. Add admins via Firebase Console.
+    //  ADMINS — self-bootstrap allowed for non-phone email accounts
+    //
+    //  The admin app auto-creates admins/{uid} on first successful sign-in
+    //  by an account whose email does NOT end with @chtv.app (those are
+    //  reserved for phone-auth users). The optional Firestore allowlist
+    //  at settings/admin_config.admin_emails is enforced in the admin
+    //  client itself.
     // ════════════════════════════════════════════════════════════════════════
     match /admins/{adminId} {
-      allow read:  if isAdmin() || (isSignedIn() && request.auth.uid == adminId);
-      allow write: if false; // never writable from any client
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == adminId);
+
+      // Self-bootstrap own admin doc — only if your email isn't a phone-auth
+      // synthetic email. Phone-auth users CANNOT elevate themselves.
+      allow create, update: if isSignedIn()
+        && request.auth.uid == adminId
+        && request.auth.token.email != null
+        && !request.auth.token.email.matches('.*@chtv[.]app');
+
+      // Only an existing admin can delete an admin record
+      allow delete: if isAdmin();
     }
 
     // ════════════════════════════════════════════════════════════════════════

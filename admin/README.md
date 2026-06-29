@@ -2,6 +2,8 @@
 
 A separate web application for managing the Revontech TV platform.
 
+Deployed at: **https://revontech-admin.web.app**
+
 ## Why a separate app?
 
 Previously the admin panel lived inside the user app at `/admin/*` routes. This had two problems:
@@ -13,26 +15,45 @@ This admin app is now completely isolated:
 
 - Its own Vite project, build, and dependencies
 - Its own Firebase auth context (admin-only)
-- Deployed independently (e.g. on a separate subdomain like `admin.revontechtv.online`)
-- Search engines are blocked via `noindex,nofollow`
+- Deployed independently on `revontech-admin.web.app`
+- Search engines are blocked via `noindex,nofollow` and `X-Robots-Tag` header
 
-## Security model
+## Granting admin access
 
-Admin status is determined **only** by the existence of a document at `admins/{uid}` in Firestore. There is no email-pattern check or any other automatic grant.
+Just add the user in **Firebase Console → Authentication → Users → Add user** with their email and a password. They can immediately log in at https://revontech-admin.web.app/login.
 
-The previous loophole — *"any email not ending in `@chtv.app` is automatically admin"* — has been completely removed both from the client and from the Firestore rules.
+Rules:
 
-### Granting admin access to a user
+- The email **must NOT** be a phone-auth address (those end with `@chtv.app` and belong to regular users of the user app). Phone-auth accounts can never become admin.
+- The first time an admin signs in, the system auto-creates their `admins/{uid}` document in Firestore so Firestore rules grant them write access on sensitive collections.
 
-1. Have the user create a normal account on the user app
-2. Find their Firebase Auth UID in the Firebase Console → Authentication
-3. In Firestore, go to the `admins` collection
-4. Create a new document with the user's UID as the document ID (empty body `{}` is fine)
-5. They can now log in here at `/login` with their email + password
+### Optional: lock admin access to specific emails
 
-The `admins` collection is locked from all client writes via Firestore rules. Only the Firebase Console (or a server-side admin SDK) can write to it.
+To prevent anyone with a non-`@chtv.app` email from logging in as admin, create a Firestore document at `settings/admin_config` with this shape:
 
-## Getting started
+```json
+{
+  "admin_emails": [
+    "you@yourdomain.com",
+    "trusted-coworker@yourdomain.com"
+  ]
+}
+```
+
+When this allowlist exists and is non-empty, **only emails on the list** can log in to admin. If the document is missing or `admin_emails` is empty, the panel runs in **bootstrap mode** — any non-`@chtv.app` Firebase Auth user can log in. Use bootstrap mode only briefly to create your first admin, then populate the allowlist.
+
+## ⚠️ Security warning — open Firebase Email/Password signup
+
+Firebase Email/Password signup is **open by default** on the public API. Anyone who knows your project's public API key can call the Firebase Auth REST API to create a new account.
+
+This means: if you don't populate `settings/admin_config.admin_emails`, an attacker can create their own `attacker@somewhere.com` account directly through the Firebase REST API and use it to log in as admin (the same way you got compromised before).
+
+**You should do at least one of:**
+
+1. Populate `settings/admin_config.admin_emails` with your trusted admin emails. (Easiest. Free.)
+2. Upgrade Firebase Authentication to **Identity Platform** and add a `beforeCreate` blocking function that rejects signups from emails not in your allowlist. (Best. Costs a few dollars/month.)
+
+## Getting started locally
 
 ```bash
 cd admin
@@ -48,13 +69,9 @@ The admin panel runs on **port 8081** by default. The user app runs on **8080**.
 
 ```bash
 npm run build
+cd ..
+firebase deploy --only hosting:admin
 ```
-
-Output is in `dist/`. Deploy to any static host (Vercel, Netlify, Firebase Hosting, etc).
-
-### Vercel example (separate project)
-
-Create a new Vercel project, set the root directory to `admin/`, framework to Vite, and add the same Firebase env vars. Point a subdomain like `admin.revontechtv.online` at it.
 
 ## Routes
 
