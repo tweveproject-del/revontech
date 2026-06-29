@@ -1,153 +1,219 @@
-import { useState, useRef, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState, useCallback } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Header from '@/components/Header';
-import { Film, ExternalLink, RefreshCw, ChevronLeft, AlertCircle } from 'lucide-react';
-
-const NETSWAHILI_BASE = 'https://netswahili.com';
+import { Film, Loader2, AlertCircle, RefreshCw, Search, ChevronRight } from 'lucide-react';
 
 /**
- * Movies page — embeds netswahili.com inside the Revontech shell so users
- * can browse and watch translated Swahili movies without leaving the app.
+ * Native Movies catalog backed by netswahili.com.
  *
- * Movies are served by netswahili.com (https://netswahili.com), which:
- *  - Has no X-Frame-Options or CSP that would block embedding
- *  - Allows direct iframe load of any of its pages
- *  - Uses Google Drive for video playback (already iframe-compatible)
+ * Movies are scraped on the fly from netswahili.com via a public CORS
+ * proxy (proxy.cors.sh), then rendered with native Revontech UI. Users
+ * never see netswahili.com branding — only the Revontech experience.
  *
- * A specific movie can be deep-linked via `/movies?slug=the-movie-slug`
- * which loads `https://netswahili.com/post/the-movie-slug` in the iframe.
+ * The proxy is needed because netswahili.com does not send
+ * Access-Control-Allow-Origin headers, so browsers block direct fetches.
  */
+
+const SOURCE_ORIGIN = 'https://netswahili.com';
+const CORS_PROXY = 'https://proxy.cors.sh/';
+const PROXIED = (url: string) => CORS_PROXY + url;
+
+interface MovieCard {
+  slug: string;
+  title: string;
+  poster: string;
+  type: string;
+}
+
+/** Parse the netswahili HTML listing into a clean array of movie cards. */
+function parseListing(html: string): MovieCard[] {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+
+  const cards: MovieCard[] = [];
+  doc.querySelectorAll('.post-card').forEach((card) => {
+    const linkEl = card.closest('a') as HTMLAnchorElement | null;
+    const href = linkEl?.getAttribute('href') || '';
+    const slugMatch = href.match(/\/post\/([^/?#]+)/);
+    const slug = slugMatch ? slugMatch[1] : '';
+    if (!slug) return;
+
+    const imgEl = card.querySelector('img');
+    const titleEl = card.querySelector('.post-title');
+    const typeEl = card.querySelector('.type');
+
+    cards.push({
+      slug,
+      title: titleEl?.textContent?.trim() || slug,
+      poster: imgEl?.getAttribute('src') || '',
+      type: typeEl?.textContent?.trim() || 'Movie',
+    });
+  });
+
+  return cards;
+}
+
 export default function Movies() {
-  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const slug = searchParams.get('slug') || '';
-  const initialUrl = slug ? `${NETSWAHILI_BASE}/post/${slug}` : NETSWAHILI_BASE;
-
-  const [iframeKey, setIframeKey] = useState(0);
+  const [movies, setMovies] = useState<MovieCard[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  // Reset loading state when slug changes
+  const fetchMovies = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/`), {
+        headers: { 'x-requested-with': 'XMLHttpRequest' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const html = await res.text();
+      const parsed = parseListing(html);
+      if (parsed.length === 0) {
+        throw new Error('Could not parse any movies from the source');
+      }
+      setMovies(parsed);
+    } catch (e: any) {
+      console.error('Movies fetch failed:', e);
+      setError(e?.message || 'Imeshindwa kupakua movies. Jaribu tena.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    setLoading(true);
-    setLoadError(false);
-  }, [slug]);
+    fetchMovies();
+  }, [fetchMovies, refreshKey]);
 
-  const reload = () => {
-    setLoading(true);
-    setLoadError(false);
-    setIframeKey((k) => k + 1);
-  };
-
-  const goHome = () => {
-    setSearchParams({});
-    setIframeKey((k) => k + 1);
-  };
+  // Filter on search
+  const filtered = searchTerm.trim()
+    ? movies.filter((m) =>
+        m.title.toLowerCase().includes(searchTerm.toLowerCase()),
+      )
+    : movies;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-background pb-24">
       <Header />
 
-      {/* Sub-header for Movies */}
-      <div className="sticky top-[61px] z-30 bg-card/95 backdrop-blur-sm border-b border-border px-3 py-2 flex items-center gap-2">
-        <button
-          onClick={() => navigate(-1)}
-          className="p-1.5 rounded-full hover:bg-muted transition-colors text-muted-foreground"
-          title="Back"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-
-        <div className="flex items-center gap-2 flex-1 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-            <Film className="w-4 h-4 text-primary" />
+      {/* Page hero */}
+      <div className="px-3 pt-4 pb-3">
+        <div className="flex items-center gap-3 mb-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center">
+            <Film className="w-5 h-5 text-primary" />
           </div>
-          <div className="min-w-0">
-            <p className="font-black text-sm text-foreground leading-none">Movies</p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
+          <div className="flex-1 min-w-0">
+            <h1 className="text-lg font-black text-foreground leading-none">Movies</h1>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
               Filamu zilizotafsiriwa Kiswahili
             </p>
           </div>
+          <button
+            onClick={() => setRefreshKey((k) => k + 1)}
+            className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            title="Refresh"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
 
-        <button
-          onClick={goHome}
-          className="px-2.5 py-1.5 rounded-lg hover:bg-muted text-[11px] font-bold text-muted-foreground hover:text-foreground transition-colors hidden sm:inline-flex"
-          title="Movies home"
-        >
-          Mwanzo
-        </button>
-
-        <button
-          onClick={reload}
-          className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-          title="Reload"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
-
-        <a
-          href={initialUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-          title="Open on netswahili.com"
-        >
-          <ExternalLink className="w-4 h-4" />
-        </a>
+        {/* Search */}
+        <div className="flex items-center gap-2 bg-muted rounded-xl px-3 py-2">
+          <Search className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              if (e.target.value) {
+                setSearchParams({ q: e.target.value });
+              } else {
+                setSearchParams({});
+              }
+            }}
+            placeholder="Tafuta movie..."
+            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+          />
+        </div>
       </div>
 
-      {/* Embedded site */}
-      <div className="relative flex-1 bg-black min-h-[calc(100vh-120px)]">
-        {loading && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm">
-            <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mb-3" />
-            <p className="text-sm font-bold text-muted-foreground">Inapakua movies...</p>
+      {/* Grid */}
+      <div className="px-3">
+        {loading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div key={i} className="aspect-[2/3] bg-muted rounded-xl animate-pulse" />
+            ))}
           </div>
-        )}
-
-        {loadError && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background p-6 text-center">
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
             <AlertCircle className="w-12 h-12 text-destructive mb-3" />
-            <p className="font-black text-foreground mb-1">Imeshindwa kupakia movies</p>
-            <p className="text-xs text-muted-foreground mb-4 max-w-xs">
-              Tatizo la mtandao au tovuti haipatikani kwa sasa. Jaribu tena.
-            </p>
+            <p className="font-black text-foreground mb-1">Imeshindwa kupakua</p>
+            <p className="text-xs text-muted-foreground mb-4 max-w-xs">{error}</p>
             <button
-              onClick={reload}
+              onClick={() => setRefreshKey((k) => k + 1)}
               className="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-bold text-sm glow-primary"
             >
               <RefreshCw className="w-3.5 h-3.5 inline mr-2" />
               Jaribu Tena
             </button>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <Film className="w-12 h-12 text-muted-foreground/30 mb-3" />
+            <p className="font-bold text-muted-foreground">
+              {searchTerm ? 'Hakuna movie inayolingana' : 'Hakuna movies'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+            {filtered.map((movie) => (
+              <Link
+                key={movie.slug}
+                to={`/movies/${movie.slug}`}
+                className="cyber-card rounded-xl overflow-hidden cursor-pointer group relative flex flex-col"
+              >
+                <div className="absolute top-2 right-2 z-10 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/90 text-primary-foreground">
+                  {movie.type.toUpperCase()}
+                </div>
+                <div className="w-full aspect-[2/3] bg-muted/30 overflow-hidden relative">
+                  {movie.poster ? (
+                    <img
+                      src={movie.poster}
+                      alt={movie.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <Film className="w-10 h-10 text-muted-foreground opacity-40" />
+                    </div>
+                  )}
+                </div>
+                <div className="px-3 py-2.5 border-t border-border">
+                  <p className="text-[12px] font-bold text-foreground leading-tight line-clamp-2">
+                    {movie.title}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
         )}
-
-        <iframe
-          key={iframeKey}
-          ref={iframeRef}
-          src={initialUrl}
-          title="Netswahili Movies"
-          className="w-full h-full border-0 bg-black"
-          style={{ minHeight: 'calc(100vh - 120px)' }}
-          referrerPolicy="no-referrer"
-          allow="autoplay; fullscreen; picture-in-picture"
-          onLoad={() => setLoading(false)}
-          onError={() => {
-            setLoading(false);
-            setLoadError(true);
-          }}
-        />
       </div>
 
       {/* Footer credit */}
-      <div className="bg-card border-t border-border px-4 py-2 text-center">
+      <div className="px-4 pt-8 pb-2 text-center">
         <p className="text-[10px] text-muted-foreground">
-          Movies provided by{' '}
+          Movies catalog from{' '}
           <a
-            href={NETSWAHILI_BASE}
+            href={SOURCE_ORIGIN}
             target="_blank"
             rel="noreferrer"
             className="text-primary hover:underline font-bold"

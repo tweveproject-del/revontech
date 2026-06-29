@@ -17,6 +17,7 @@ import Notifications from "./pages/Notifications";
 import AppDownload from "./pages/AppDownload";
 import Referral from "./pages/Referral";
 import Movies from "./pages/Movies";
+import MovieDetail from "./pages/MovieDetail";
 
 const queryClient = new QueryClient();
 
@@ -37,6 +38,7 @@ const App = () => (
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/referral" element={<Referral />} />
             <Route path="/movies" element={<Movies />} />
+            <Route path="/movies/:slug" element={<MovieDetail />} />
             <Route path="/app" element={<AppDownload />} />
             <Route path="/about" element={<About />} />
             <Route path="*" element={<NotFound />} />
