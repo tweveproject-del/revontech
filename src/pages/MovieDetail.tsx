@@ -55,14 +55,18 @@ function parseMoviePage(html: string): MovieDetailData {
     }
   });
 
-  // Related movies (other cards on the page)
+  // Related movies (other cards on the page) — handle both anchor layouts
   const related: MovieDetailData['related'] = [];
+  const seenRelated = new Set<string>();
   doc.querySelectorAll('.latest-grid .post-card').forEach((card) => {
-    const link = card.closest('a') as HTMLAnchorElement | null;
+    const ancestorAnchor = card.closest('a') as HTMLAnchorElement | null;
+    const childAnchor = card.querySelector('a[href*="/post/"]') as HTMLAnchorElement | null;
+    const link = ancestorAnchor || childAnchor;
     const href = link?.getAttribute('href') || '';
     const slugMatch = href.match(/\/post\/([^/?#]+)/);
     const slug = slugMatch?.[1];
-    if (!slug) return;
+    if (!slug || seenRelated.has(slug)) return;
+    seenRelated.add(slug);
     related.push({
       slug,
       title: card.querySelector('.post-title')?.textContent?.trim() || slug,

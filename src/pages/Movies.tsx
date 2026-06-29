@@ -31,12 +31,19 @@ function parseListing(html: string): MovieCard[] {
   const doc = parser.parseFromString(html, 'text/html');
 
   const cards: MovieCard[] = [];
+  const seenSlugs = new Set<string>();
+
   doc.querySelectorAll('.post-card').forEach((card) => {
-    const linkEl = card.closest('a') as HTMLAnchorElement | null;
+    // The anchor can be EITHER an ancestor (on /all/latest) OR a child
+    // (on the homepage). Handle both layouts.
+    const ancestorAnchor = card.closest('a') as HTMLAnchorElement | null;
+    const childAnchor = card.querySelector('a[href*="/post/"]') as HTMLAnchorElement | null;
+    const linkEl = ancestorAnchor || childAnchor;
     const href = linkEl?.getAttribute('href') || '';
     const slugMatch = href.match(/\/post\/([^/?#]+)/);
     const slug = slugMatch ? slugMatch[1] : '';
-    if (!slug) return;
+    if (!slug || seenSlugs.has(slug)) return;
+    seenSlugs.add(slug);
 
     const imgEl = card.querySelector('img');
     const titleEl = card.querySelector('.post-title');
@@ -44,7 +51,7 @@ function parseListing(html: string): MovieCard[] {
 
     cards.push({
       slug,
-      title: titleEl?.textContent?.trim() || slug,
+      title: titleEl?.textContent?.trim() || slug.replace(/-/g, ' '),
       poster: imgEl?.getAttribute('src') || '',
       type: typeEl?.textContent?.trim() || 'Movie',
     });
