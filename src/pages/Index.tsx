@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, query, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { Tv2, AlertCircle } from 'lucide-react';
+import { Tv2, AlertCircle, Film } from 'lucide-react';
 import Header from '@/components/Header';
 import ChannelSlider from '@/components/ChannelSlider';
 
@@ -131,6 +131,27 @@ export default function Index() {
     <div className="min-h-screen bg-background pb-20">
       <Header />
       {!searchQuery && <ChannelSlider />}
+
+      {/* Movies CTA banner — links to /movies */}
+      {!searchQuery && (
+        <Link
+          to="/movies"
+          className="block mx-3 mt-3 mb-2 rounded-2xl overflow-hidden border border-primary/30 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent hover:from-primary/20 transition-colors active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3 px-4 py-3">
+            <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center flex-shrink-0">
+              <Film className="w-5 h-5 text-primary" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-black text-sm text-foreground">Movies Mpya</p>
+              <p className="text-[11px] text-muted-foreground">Filamu zilizotafsiriwa Kiswahili · Bonyeza kuangalia</p>
+            </div>
+            <div className="text-primary text-xs font-black px-2 py-1 rounded-lg bg-primary/10 border border-primary/30 flex-shrink-0">
+              FUNGUA →
+            </div>
+          </div>
+        </Link>
+      )}
 
       {/* Search Results Banner */}
       {searchQuery && (

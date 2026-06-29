@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Bell, User, LogOut, Menu, X, Home, CreditCard, Info, Youtube, MessageCircle, Search, Download, Smartphone } from 'lucide-react';
+import { Bell, User, LogOut, Menu, X, Home, CreditCard, Info, Youtube, MessageCircle, Search, Download, Smartphone, Film } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { collection, query, where, orderBy, limit, getDocs, doc, setDoc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -218,6 +218,7 @@ export default function Header() {
               <nav className="space-y-1 px-3">
                 {[
                   { to: '/', icon: Home, label: 'Nyumbani' },
+                  { to: '/movies', icon: Film, label: 'Movies' },
                   { to: '/notifications', icon: Bell, label: 'Arifa' },
                   { to: '/payment', icon: CreditCard, label: 'Lipia' },
                   { to: '/profile', icon: User, label: 'Profile' },
