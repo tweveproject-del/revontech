@@ -168,6 +168,54 @@ export default function Player() {
     }
   }, [channel, token]);
 
+  /**
+   * Auto-refresh the CDN token every 2.5 minutes from the official
+   * tweve.online endpoint. Keeps token state fresh so the next playback
+   * attempt always uses a valid token. Runs in the background regardless
+   * of playback state.
+   */
+  useEffect(() => {
+    const TOKEN_URL = 'https://www.tweve.online/api/cdn-token';
+    const INTERVAL_MS = 2.5 * 60 * 1000; // 2.5 minutes
+
+    const fetchFromApi = async () => {
+      try {
+        const res = await fetch(TOKEN_URL, { cache: 'no-store' });
+        if (!res.ok) {
+          console.warn(`⚠️ Token API responded ${res.status}`);
+          return;
+        }
+        // The endpoint may return either a plain string or JSON like
+        // { token: "..." } / { value: "..." } / { cdntoken: "..." }
+        const text = await res.text();
+        let value = '';
+        try {
+          const json = JSON.parse(text);
+          value = json.token || json.value || json.cdntoken || json.data || '';
+        } catch {
+          value = text;
+        }
+        value = (value || '').trim().replace(/^"|"$/g, '');
+        if (value && value.length > 10) {
+          setToken(prev => {
+            if (prev !== value) {
+              console.log('🔁 Auto-refreshed CDN token');
+            }
+            return value;
+          });
+        }
+      } catch (err) {
+        console.warn('⚠️ Token auto-refresh failed:', err);
+      }
+    };
+
+    // Fetch immediately on mount, then on interval
+    fetchFromApi();
+    const intervalId = setInterval(fetchFromApi, INTERVAL_MS);
+
+    return () => clearInterval(intervalId);
+  }, []);
+
   // 30-second trial timer for non-premium, non-free users (session based)
   useEffect(() => {
     if (!channel) return;
