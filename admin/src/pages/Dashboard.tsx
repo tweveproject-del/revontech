@@ -33,7 +33,7 @@ export default function AdminDashboard() {
     { label: 'Vituo', value: stats.channels, icon: Tv, to: '/channels', color: 'primary' },
     { label: 'Slider', value: stats.sliders, icon: Image, to: '/slider', color: 'primary' },
     { label: 'Arifa', value: stats.notifications, icon: Bell, to: '/notifications', color: 'primary' },
-    { label: 'Token', value: 'ΓÇóΓÇóΓÇó', icon: Key, to: '/token', color: 'primary' },
+    { label: 'Token', value: '•••', icon: Key, to: '/token', color: 'primary' },
   ];
 
   return (

@@ -154,7 +154,7 @@ export default function AdminUsers() {
   });
 
   const formatDate = (val: any) => {
-    if (!val) return 'ΓÇö';
+    if (!val) return '—';
     const date = val.toDate ? val.toDate() : new Date(val);
     return date.toLocaleDateString();
   };
@@ -220,12 +220,12 @@ export default function AdminUsers() {
                     </div>
                     <div className="flex items-center gap-1 mt-0.5">
                       <Phone className="w-3 h-3 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground">{p.phone || 'ΓÇö'}</span>
+                      <span className="text-xs text-muted-foreground">{p.phone || '—'}</span>
                     </div>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                       {activeSub ? (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-500/20 text-green-400">
-                          {planLabels[activeSub.plan] || activeSub.plan} ┬╖ {expiryDate ? expiryDate.toLocaleDateString() : 'ΓÇö'}
+                          {planLabels[activeSub.plan] || activeSub.plan} · {expiryDate ? expiryDate.toLocaleDateString() : '—'}
                         </span>
                       ) : (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">Bure</span>
@@ -252,17 +252,17 @@ export default function AdminUsers() {
                 {selected?.user_id === p.user_id && (
                   <div className="mt-3 pt-3 border-t border-border/50 space-y-3">
                     <div className="bg-primary/5 border border-primary/20 rounded-xl p-3">
-                      <p className="text-xs font-black text-primary uppercase tracking-widest mb-2">Γ£à Idhini Usajili Mkononi</p>
+                      <p className="text-xs font-black text-primary uppercase tracking-widest mb-2">✅ Idhini Usajili Mkononi</p>
                       <div className="flex gap-2">
                         <select
                           value={approvePlan}
                           onChange={(e) => setApprovePlan(e.target.value)}
                           className="flex-1 bg-muted border border-border rounded-lg px-2 py-1.5 text-xs text-foreground"
                         >
-                          <option value="day">Siku 1 ΓÇö TZS 1,000</option>
-                          <option value="week">Wiki 1 ΓÇö TZS 2,500</option>
-                          <option value="week2">Wiki 2 ΓÇö TZS 5,000</option>
-                          <option value="month">Mwezi 1 ΓÇö TZS 10,000</option>
+                          <option value="day">Siku 1 — TZS 1,000</option>
+                          <option value="week">Wiki 1 — TZS 2,500</option>
+                          <option value="week2">Wiki 2 — TZS 5,000</option>
+                          <option value="month">Mwezi 1 — TZS 10,000</option>
                         </select>
                         <button
                           onClick={() => approveSubscription(p)}

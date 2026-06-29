@@ -140,7 +140,7 @@ export default function AdminPlans() {
                     {p.popular && <span className="text-[9px] font-black bg-secondary text-secondary-foreground px-1.5 py-0.5 rounded-full">POPULAR</span>}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {formatPrice(p.amount)} {p.currency} ΓÇó {p.duration_days} siku
+                    {formatPrice(p.amount)} {p.currency} • {p.duration_days} siku
                   </p>
                 </div>
               </div>

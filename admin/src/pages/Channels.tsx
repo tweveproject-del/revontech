@@ -239,7 +239,7 @@ export default function AdminChannels() {
                 <p className="text-sm font-bold text-foreground truncate">{ch.name}</p>
                 {ch.is_free && <span className="text-[10px] bg-primary/20 text-primary px-1.5 rounded-full font-black">FREE</span>}
               </div>
-              <p className="text-xs text-muted-foreground truncate">{ch.type.toUpperCase()} ΓÇó {ch.category}</p>
+              <p className="text-xs text-muted-foreground truncate">{ch.type.toUpperCase()} • {ch.category}</p>
             </div>
             <div className="flex items-center gap-1">
               <button onClick={() => openEdit(ch)} className="p-2 rounded-lg hover:bg-muted"><Edit2 className="w-4 h-4 text-primary" /></button>
