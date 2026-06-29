@@ -166,17 +166,33 @@ export default function MovieDetail() {
     setTrialLeft(TRIAL_SECONDS);
 
     try {
-      // Firestore-backed movies use slug `m_<docId>` (or whatever was set as `slug` in admin)
-      // Try Firestore first; if not found, treat as upstream.
+      // Firestore-backed movies can be reached by either:
+      //   - m_<docId>  (auto-generated slug fallback)
+      //   - any custom slug stored in the movie's `slug` field (admin imports)
+      // We try BOTH before falling back to the upstream proxy.
       let firestoreMovie: any = null;
+
       if (slug.startsWith('m_')) {
         const docId = slug.slice(2);
         const snap = await getDoc(doc(db, 'movies', docId));
         if (snap.exists()) firestoreMovie = { id: snap.id, ...snap.data() };
       } else {
-        // also try matching by slug field
-        // (rare — admin can set a custom slug)
-        // skipped here for perf; admin movies usually use m_ prefix
+        // Look up by `slug` field
+        const q = query(collection(db, 'movies'), where('slug', '==', slug));
+        const qs = await getDocs(q);
+        if (!qs.empty) {
+          const d = qs.docs[0];
+          firestoreMovie = { id: d.id, ...d.data() };
+        } else {
+          // Fallback: look up by `imported_from` (in case the slug equals
+          // the original netswahili slug — e.g. user navigated via direct URL)
+          const q2 = query(collection(db, 'movies'), where('imported_from', '==', slug));
+          const qs2 = await getDocs(q2);
+          if (!qs2.empty) {
+            const d = qs2.docs[0];
+            firestoreMovie = { id: d.id, ...d.data() };
+          }
+        }
       }
 
       if (firestoreMovie) {

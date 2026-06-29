@@ -444,8 +444,39 @@ export default function AdminMovies() {
     setHidingSlug(null);
   };
 
-  const toggleExpand = async (m: UpstreamMovie) => {
-    if (expandedSlug === m.slug) {
+  /** Re-fetch the upstream movie and update the Firestore record with the
+   *  latest episode list (useful for movies imported before pagination
+   *  support, or to pick up new episodes the upstream may have added). */
+  const refreshImportedEpisodes = async (m: Movie) => {
+    if (!m.id || !m.imported_from) return;
+    setDeletingId(m.id); // reuse spinner
+    try {
+      const detail = await fetchUpstreamDetail(m.imported_from);
+      if (!detail || detail.episodes.length === 0) {
+        flash('err', 'Hakuna episodes mpya zilizopatikana.');
+        setDeletingId(null);
+        return;
+      }
+      await updateDoc(doc(db, 'movies', m.id), {
+        episodes: detail.episodes,
+        drive_id: detail.episodes[0].driveId,
+        description: detail.description || m.description,
+        poster: detail.poster || m.poster,
+        category: detail.episodes.length > 1 ? 'Series' : m.category,
+        updated_at: serverTimestamp(),
+      });
+      await loadMovies();
+      flash(
+        'ok',
+        `"${m.title}" imerefresh: episodes ${detail.episodes.length}.`,
+      );
+    } catch (e: any) {
+      flash('err', e?.message || 'Refresh imeshindwa.');
+    }
+    setDeletingId(null);
+  };
+
+  const toggleExpand = async (m: UpstreamMovie) => {    if (expandedSlug === m.slug) {
       setExpandedSlug(null);
       setExpandedEpisodes([]);
       return;
@@ -724,6 +755,20 @@ export default function AdminMovies() {
                     >
                       {m.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                     </button>
+                    {m.imported_from && (
+                      <button
+                        onClick={() => refreshImportedEpisodes(m)}
+                        disabled={deletingId === m.id}
+                        className="p-2 rounded-lg hover:bg-cyan-500/10 text-cyan-400 transition-colors disabled:opacity-50"
+                        title="Refresh episodes kutoka netswahili"
+                      >
+                        {deletingId === m.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                     <button
                       onClick={() => openEdit(m)}
                       className="p-2 rounded-lg hover:bg-primary/10 text-primary transition-colors"
