@@ -33,6 +33,7 @@ interface Movie {
   active: boolean;
   sort_order: number;
   imported_from?: string;
+  episodes?: Array<{ title: string; driveId: string }>;
   created_at?: any;
   updated_at?: any;
 }
@@ -109,7 +110,54 @@ interface UpstreamDetail {
   title: string;
   poster: string;
   description: string;
-  driveId: string;
+  episodes: Array<{ title: string; driveId: string }>;
+}
+
+const EPISODE_PAGE = 5;
+
+function parseEpisodes(root: ParentNode): Array<{ title: string; driveId: string }> {
+  const out: Array<{ title: string; driveId: string }> = [];
+  root.querySelectorAll('.list-epsode').forEach((el) => {
+    const onclick = el.getAttribute('onclick') || '';
+    const m = onclick.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const t = onclick.match(/,\s*['"]([^'"]+)['"]/);
+    if (m) {
+      out.push({
+        title:
+          t?.[1] ||
+          el.querySelector('.epsodes-number')?.textContent?.trim() ||
+          `Episode ${out.length + 1}`,
+        driveId: m[1],
+      });
+    }
+  });
+  return out;
+}
+
+async function fetchMoreEpisodes(slug: string, startOffset: number): Promise<Array<{ title: string; driveId: string }>> {
+  const all: Array<{ title: string; driveId: string }> = [];
+  let offset = startOffset;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const res = await fetch(`${PROXY}${UPSTREAM}/data/fetch_episode.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `starting=${offset}&slug=${encodeURIComponent(slug)}`,
+      });
+      if (!res.ok) break;
+      const html = await res.text();
+      if (!html.trim()) break;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      const batch = parseEpisodes(tmp);
+      if (batch.length === 0) break;
+      all.push(...batch);
+      offset += EPISODE_PAGE;
+    } catch {
+      break;
+    }
+  }
+  return all;
 }
 
 async function fetchUpstreamDetail(slug: string): Promise<UpstreamDetail | null> {
@@ -119,19 +167,22 @@ async function fetchUpstreamDetail(slug: string): Promise<UpstreamDetail | null>
     const html = await res.text();
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
+
     const title =
       doc.querySelector('.movie-details h1')?.textContent?.trim() ||
-      doc.querySelector('h1')?.textContent?.trim() || '';
+      doc.querySelector('h1')?.textContent?.trim() ||
+      '';
     const poster = doc.querySelector('.details-image img')?.getAttribute('src') || '';
     const description = doc.querySelector('.details-description')?.textContent?.trim() || '';
-    let driveId = '';
-    const ep = doc.querySelector('.list-epsode');
-    if (ep) {
-      const onclick = ep.getAttribute('onclick') || '';
-      const m = onclick.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
-      if (m) driveId = m[1];
+
+    let episodes = parseEpisodes(doc);
+    const hasMore = !!doc.querySelector('#episode-load');
+    if (hasMore && episodes.length > 0) {
+      const more = await fetchMoreEpisodes(slug, episodes.length);
+      episodes = [...episodes, ...more];
     }
-    return { title, poster, description, driveId };
+
+    return { title, poster, description, episodes };
   } catch {
     return null;
   }
@@ -161,6 +212,9 @@ export default function AdminMovies() {
   const [upstreamEnd, setUpstreamEnd] = useState(false);
   const [importingSlug, setImportingSlug] = useState<string | null>(null);
   const [hidingSlug, setHidingSlug] = useState<string | null>(null);
+  const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
+  const [expandedEpisodes, setExpandedEpisodes] = useState<Array<{ title: string; driveId: string }>>([]);
+  const [loadingEpisodes, setLoadingEpisodes] = useState(false);
   const upstreamSeenRef = useRef<Set<string>>(new Set());
   const upstreamLoadedRef = useRef(false);
 
@@ -390,22 +444,43 @@ export default function AdminMovies() {
     setHidingSlug(null);
   };
 
-  const importUpstream = async (m: UpstreamMovie, openAfter = true) => {
-    setImportingSlug(m.slug);
+  const toggleExpand = async (m: UpstreamMovie) => {
+    if (expandedSlug === m.slug) {
+      setExpandedSlug(null);
+      setExpandedEpisodes([]);
+      return;
+    }
+    setExpandedSlug(m.slug);
+    setExpandedEpisodes([]);
+    setLoadingEpisodes(true);
     try {
       const detail = await fetchUpstreamDetail(m.slug);
-      if (!detail || !detail.driveId) {
-        flash('err', 'Imeshindwa kupata Drive ID kutoka netswahili.');
+      if (detail) setExpandedEpisodes(detail.episodes);
+    } catch (e) {
+      console.error(e);
+    }
+    setLoadingEpisodes(false);
+  };
+
+  const importUpstream = async (m: UpstreamMovie, openAfter = true) => {    setImportingSlug(m.slug);
+    try {
+      const detail = await fetchUpstreamDetail(m.slug);
+      if (!detail || detail.episodes.length === 0) {
+        flash('err', 'Imeshindwa kupata episodes kutoka netswahili.');
         setImportingSlug(null);
         return;
       }
+      const isSeries = detail.episodes.length > 1;
       const payload: Movie = {
         title: detail.title || m.title,
         slug: slugify(m.title),
         poster: detail.poster || m.poster,
         description: detail.description || '',
-        drive_id: detail.driveId,
-        category: m.type || 'Movie',
+        // Primary drive_id = first episode (backward compat)
+        drive_id: detail.episodes[0].driveId,
+        // Full episode list (used by player when present)
+        episodes: detail.episodes,
+        category: isSeries ? 'Series' : m.type || 'Movie',
         year: String(new Date().getFullYear()),
         is_free: false,
         active: true,
@@ -421,11 +496,15 @@ export default function AdminMovies() {
       setHiddenSlugs(next);
 
       await loadMovies();
-      flash('ok', `"${m.title}" imeingizwa.`);
+      flash(
+        'ok',
+        `"${m.title}" imeingizwa${
+          isSeries ? ` (episodes ${detail.episodes.length})` : ''
+        }.`,
+      );
 
       if (openAfter) {
         setTab('manual');
-        // Open the edit form on the newly imported movie
         setTimeout(() => {
           const newMovie = { ...payload, id: docRef.id };
           openEdit(newMovie);
@@ -605,6 +684,11 @@ export default function AdminMovies() {
                           IMPORTED
                         </span>
                       )}
+                      {m.episodes && m.episodes.length > 1 && (
+                        <span className="text-[10px] font-black bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 px-2 py-0.5 rounded">
+                          SERIES · {m.episodes.length}EP
+                        </span>
+                      )}
                       <span
                         className={`text-[10px] font-black px-2 py-0.5 rounded flex items-center gap-1 ${
                           m.is_free
@@ -688,113 +772,185 @@ export default function AdminMovies() {
                   {filteredUpstream.map((m) => {
                     const isHidden = hiddenSlugs.includes(m.slug);
                     const isImported = importedSlugs.has(m.slug);
+                    const isExpanded = expandedSlug === m.slug;
                     return (
-                      <div
-                        key={m.slug}
-                        className={`bg-card border rounded-2xl p-3 flex items-center gap-3 transition-colors ${
-                          isHidden ? 'border-destructive/30 opacity-60' : 'border-border hover:border-primary/30'
-                        }`}
-                      >
-                        <div className="w-14 h-20 sm:w-16 sm:h-24 rounded-lg bg-muted overflow-hidden flex-shrink-0">
-                          {m.poster ? (
-                            <img
-                              src={m.poster}
-                              alt={m.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = 'none';
-                              }}
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <Film className="w-6 h-6 text-muted-foreground/30" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p
-                            className={`font-black text-sm truncate ${
-                              isHidden ? 'text-muted-foreground line-through' : 'text-foreground'
-                            }`}
+                      <div key={m.slug}>
+                        <div
+                          className={`bg-card border ${isExpanded ? 'rounded-t-2xl border-b-transparent' : 'rounded-2xl'} p-3 flex items-center gap-3 transition-colors ${
+                            isHidden ? 'border-destructive/30 opacity-60' : 'border-border hover:border-primary/30'
+                          }`}
+                        >
+                          <button
+                            onClick={() => toggleExpand(m)}
+                            className="w-14 h-20 sm:w-16 sm:h-24 rounded-lg bg-muted overflow-hidden flex-shrink-0 relative group cursor-pointer"
+                            title="Onyesha episodes"
                           >
-                            {m.title}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                            <span className="text-[10px] font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded">
-                              {m.type || 'Movie'}
-                            </span>
-                            <span className="text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/30 px-2 py-0.5 rounded">
-                              NETSWAHILI
-                            </span>
-                            {isImported && (
-                              <span className="text-[10px] font-black bg-blue-500/10 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded">
-                                IMPORTED
-                              </span>
+                            {m.poster ? (
+                              <img
+                                src={m.poster}
+                                alt={m.title}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center">
+                                <Film className="w-6 h-6 text-muted-foreground/30" />
+                              </div>
                             )}
-                            {isHidden && (
-                              <span className="text-[10px] font-black bg-destructive/10 text-destructive border border-destructive/30 px-2 py-0.5 rounded">
-                                HIDDEN
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                              <Eye className="w-5 h-5 text-white opacity-0 group-hover:opacity-100" />
+                            </div>
+                          </button>
+                          <div className="flex-1 min-w-0">
+                            <button
+                              onClick={() => toggleExpand(m)}
+                              className="text-left w-full"
+                            >
+                              <p
+                                className={`font-black text-sm truncate ${
+                                  isHidden ? 'text-muted-foreground line-through' : 'text-foreground'
+                                }`}
+                              >
+                                {m.title}
+                              </p>
+                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <span className="text-[10px] font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                                {m.type || 'Movie'}
                               </span>
+                              <span className="text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/30 px-2 py-0.5 rounded">
+                                NETSWAHILI
+                              </span>
+                              {isImported && (
+                                <span className="text-[10px] font-black bg-blue-500/10 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded">
+                                  IMPORTED
+                                </span>
+                              )}
+                              {isHidden && (
+                                <span className="text-[10px] font-black bg-destructive/10 text-destructive border border-destructive/30 px-2 py-0.5 rounded">
+                                  HIDDEN
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-muted-foreground mt-1 truncate font-mono">
+                              {m.slug}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <button
+                              onClick={() => toggleExpand(m)}
+                              className={`p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors ${isExpanded ? 'bg-primary/10 text-primary' : ''}`}
+                              title={isExpanded ? 'Funga' : 'Onyesha episodes'}
+                            >
+                              {isExpanded ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <a
+                              href={`${UPSTREAM}/post/${m.slug}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                              title="Tazama asili"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                            {isHidden ? (
+                              <button
+                                onClick={() => unhideUpstream(m.slug)}
+                                disabled={hidingSlug === m.slug}
+                                className="p-2 rounded-lg hover:bg-green-500/10 text-green-400 transition-colors disabled:opacity-50"
+                                title="Rejesha kwa watumiaji"
+                              >
+                                {hidingSlug === m.slug ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => hideUpstream(m)}
+                                disabled={hidingSlug === m.slug || isImported}
+                                className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition-colors disabled:opacity-30"
+                                title={isImported ? 'Tayari ina record ya kuhariri' : 'Ficha kwa watumiaji'}
+                              >
+                                {hidingSlug === m.slug ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => importUpstream(m, true)}
+                              disabled={importingSlug === m.slug || isImported}
+                              className="p-2 rounded-lg hover:bg-primary/10 text-primary transition-colors disabled:opacity-30"
+                              title={isImported ? 'Tayari ime-import' : 'Import + Hariri'}
+                            >
+                              {importingSlug === m.slug ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : isImported ? (
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Expanded episode preview */}
+                        {isExpanded && (
+                          <div
+                            className={`bg-card/60 border ${
+                              isHidden ? 'border-destructive/30 opacity-60' : 'border-border'
+                            } border-t-0 rounded-b-2xl px-4 py-3`}
+                          >
+                            {loadingEpisodes ? (
+                              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                Inapakua episodes...
+                              </div>
+                            ) : expandedEpisodes.length === 0 ? (
+                              <p className="text-xs text-muted-foreground italic">
+                                Hakuna episodes zilizopatikana.
+                              </p>
+                            ) : (
+                              <>
+                                <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2 flex items-center gap-2">
+                                  Episodes ({expandedEpisodes.length})
+                                  {expandedEpisodes.length > 1 && (
+                                    <span className="text-[9px] bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                                      SERIES
+                                    </span>
+                                  )}
+                                </p>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 max-h-64 overflow-y-auto">
+                                  {expandedEpisodes.map((ep, idx) => (
+                                    <a
+                                      key={ep.driveId + idx}
+                                      href={`https://drive.google.com/file/d/${ep.driveId}/view`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-muted hover:bg-muted/70 text-xs text-foreground transition-colors truncate"
+                                      title={`Drive: ${ep.driveId}`}
+                                    >
+                                      <span className="text-primary text-[10px] font-mono w-5 flex-shrink-0">
+                                        {(idx + 1).toString().padStart(2, '0')}
+                                      </span>
+                                      <span className="truncate flex-1 text-[11px] font-bold">
+                                        {ep.title}
+                                      </span>
+                                      <ExternalLink className="w-2.5 h-2.5 text-muted-foreground flex-shrink-0" />
+                                    </a>
+                                  ))}
+                                </div>
+                              </>
                             )}
                           </div>
-                          <p className="text-[10px] text-muted-foreground mt-1 truncate font-mono">
-                            {m.slug}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1 flex-shrink-0">
-                          <a
-                            href={`${UPSTREAM}/post/${m.slug}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                            title="Tazama asili"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                          {isHidden ? (
-                            <button
-                              onClick={() => unhideUpstream(m.slug)}
-                              disabled={hidingSlug === m.slug}
-                              className="p-2 rounded-lg hover:bg-green-500/10 text-green-400 transition-colors disabled:opacity-50"
-                              title="Rejesha kwa watumiaji"
-                            >
-                              {hidingSlug === m.slug ? (
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Eye className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => hideUpstream(m)}
-                              disabled={hidingSlug === m.slug || isImported}
-                              className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition-colors disabled:opacity-30"
-                              title={isImported ? 'Tayari ina record ya kuhariri' : 'Ficha kwa watumiaji'}
-                            >
-                              {hidingSlug === m.slug ? (
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          )}
-                          <button
-                            onClick={() => importUpstream(m, true)}
-                            disabled={importingSlug === m.slug || isImported}
-                            className="p-2 rounded-lg hover:bg-primary/10 text-primary transition-colors disabled:opacity-30"
-                            title={isImported ? 'Tayari ime-import' : 'Import + Hariri'}
-                          >
-                            {importingSlug === m.slug ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : isImported ? (
-                              <CheckCircle className="w-3.5 h-3.5" />
-                            ) : (
-                              <Download className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
+                        )}
                       </div>
                     );
                   })}

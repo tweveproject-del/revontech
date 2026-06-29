@@ -321,10 +321,19 @@ export default function Movies() {
                   <div className="absolute top-2 right-2 z-10 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/90 text-primary-foreground">
                     {movie.type.toUpperCase()}
                   </div>
-                  {movie.source === 'manual' && (
+                  {movie.source === 'manual' && movie.is_free ? (
+                    <div className="absolute top-2 left-2 z-10 flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-green-500/90 text-white">
+                      FREE
+                    </div>
+                  ) : movie.source === 'manual' ? (
                     <div className="absolute top-2 left-2 z-10 flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-yellow-400/90 text-black">
                       <Sparkles className="w-2.5 h-2.5" />
                       EXCLUSIVE
+                    </div>
+                  ) : (
+                    <div className="absolute top-2 left-2 z-10 flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/80 text-primary-foreground">
+                      <Lock className="w-2.5 h-2.5" />
+                      PREMIUM
                     </div>
                   )}
                   <div className="w-full aspect-[2/3] bg-muted/30 overflow-hidden relative">

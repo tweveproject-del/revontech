@@ -14,6 +14,7 @@ const SOURCE_ORIGIN = 'https://netswahili.com';
 const CORS_PROXY = 'https://proxy.cors.sh/';
 const PROXIED = (url: string) => CORS_PROXY + url;
 const TRIAL_SECONDS = 30;
+const EPISODE_PAGE_SIZE = 5;       // upstream returns 5 episodes per page
 
 interface Episode {
   title: string;
@@ -37,7 +38,58 @@ interface Plan {
 }
 
 /* ─────────── parsers for upstream movies (netswahili) ─────────── */
-function parseMoviePage(html: string): MovieDetailData {
+
+/** Parse `.list-epsode` elements (initial page OR pagination response). */
+function parseEpisodesFromElement(root: ParentNode): Episode[] {
+  const episodes: Episode[] = [];
+  root.querySelectorAll('.list-epsode').forEach((el) => {
+    const onclick = el.getAttribute('onclick') || '';
+    const driveMatch = onclick.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const titleMatch = onclick.match(/,\s*['"]([^'"]+)['"]/);
+    if (driveMatch) {
+      episodes.push({
+        title:
+          titleMatch?.[1] ||
+          el.querySelector('.epsodes-number')?.textContent?.trim() ||
+          `Episode ${episodes.length + 1}`,
+        driveId: driveMatch[1],
+      });
+    }
+  });
+  return episodes;
+}
+
+/** Fetch ALL paginated episodes for a series from the upstream load-more
+ *  endpoint. Used when the initial page indicates there are more episodes
+ *  via the `#episode-load` button. */
+async function fetchRemainingEpisodes(slug: string, startOffset: number): Promise<Episode[]> {
+  const all: Episode[] = [];
+  const MAX_PAGES = 40; // hard cap to avoid runaway loops
+  let offset = startOffset;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    try {
+      const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/data/fetch_episode.php`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `starting=${offset}&slug=${encodeURIComponent(slug)}`,
+      });
+      if (!res.ok) break;
+      const html = await res.text();
+      if (!html.trim()) break;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      const batch = parseEpisodesFromElement(tmp);
+      if (batch.length === 0) break;
+      all.push(...batch);
+      offset += EPISODE_PAGE_SIZE;
+    } catch {
+      break;
+    }
+  }
+  return all;
+}
+
+function parseMoviePage(html: string): { data: MovieDetailData; hasMoreEpisodes: boolean } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
 
@@ -54,21 +106,10 @@ function parseMoviePage(html: string): MovieDetailData {
   const description =
     doc.querySelector('.details-description')?.textContent?.trim() || '';
 
-  const episodes: Episode[] = [];
-  doc.querySelectorAll('.list-epsode').forEach((el) => {
-    const onclick = el.getAttribute('onclick') || '';
-    const driveMatch = onclick.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
-    const titleMatch = onclick.match(/,\s*['"]([^'"]+)['"]/);
-    if (driveMatch) {
-      episodes.push({
-        title:
-          titleMatch?.[1] ||
-          el.querySelector('.epsodes-number')?.textContent?.trim() ||
-          `Episode ${episodes.length + 1}`,
-        driveId: driveMatch[1],
-      });
-    }
-  });
+  const episodes = parseEpisodesFromElement(doc);
+
+  // If the page shows a #episode-load button, there are more episodes to fetch
+  const hasMoreEpisodes = !!doc.querySelector('#episode-load');
 
   const related: MovieDetailData['related'] = [];
   const seenRelated = new Set<string>();
@@ -88,7 +129,10 @@ function parseMoviePage(html: string): MovieDetailData {
     });
   });
 
-  return { title, poster, description, episodes, related, isFree: false };
+  return {
+    data: { title, poster, description, episodes, related, isFree: false },
+    hasMoreEpisodes,
+  };
 }
 
 /* ─────────── component ─────────── */
@@ -136,13 +180,25 @@ export default function MovieDetail() {
       }
 
       if (firestoreMovie) {
+        // Firestore movies can have either:
+        //  - episodes: [{title, driveId}]  (preferred, for series + imported netswahili)
+        //  - drive_id: string              (legacy / single-movie shape)
+        let episodes: Episode[] = [];
+        if (Array.isArray(firestoreMovie.episodes) && firestoreMovie.episodes.length > 0) {
+          episodes = firestoreMovie.episodes
+            .map((ep: any) => ({
+              title: ep.title || 'Episode',
+              driveId: ep.driveId || ep.drive_id || '',
+            }))
+            .filter((e: Episode) => !!e.driveId);
+        } else if (firestoreMovie.drive_id) {
+          episodes = [{ title: firestoreMovie.title || 'Play', driveId: firestoreMovie.drive_id }];
+        }
         const parsed: MovieDetailData = {
           title: firestoreMovie.title || 'Untitled',
           poster: firestoreMovie.poster || '',
           description: firestoreMovie.description || '',
-          episodes: firestoreMovie.drive_id
-            ? [{ title: 'Play', driveId: firestoreMovie.drive_id }]
-            : [],
+          episodes,
           related: [],
           isFree: !!firestoreMovie.is_free,
         };
@@ -155,9 +211,21 @@ export default function MovieDetail() {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const html = await res.text();
-        const parsed = parseMoviePage(html);
+        const { data: parsed, hasMoreEpisodes } = parseMoviePage(html);
+
+        // Show first episode immediately
         setData(parsed);
         if (parsed.episodes.length > 0) setSelectedEpisode(parsed.episodes[0]);
+
+        // Fetch additional episodes in the background if this is a series
+        if (hasMoreEpisodes && slug) {
+          const more = await fetchRemainingEpisodes(slug, parsed.episodes.length);
+          if (more.length > 0) {
+            setData((prev) =>
+              prev ? { ...prev, episodes: [...prev.episodes, ...more] } : prev,
+            );
+          }
+        }
       }
     } catch (e: any) {
       console.error('Movie fetch failed:', e);
@@ -389,13 +457,16 @@ export default function MovieDetail() {
                 </p>
               )}
 
-              {/* Episode list */}
+              {/* Episode list — shown when there are multiple episodes */}
               {data.episodes.length > 1 && (
                 <div className="mb-6">
-                  <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2">
+                  <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2 flex items-center gap-2">
                     Episodes ({data.episodes.length})
+                    <span className="text-[9px] font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                      SERIES
+                    </span>
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2">
                     {data.episodes.map((ep) => {
                       const active = selectedEpisode?.driveId === ep.driveId;
                       return (
@@ -403,23 +474,22 @@ export default function MovieDetail() {
                           key={ep.driveId}
                           onClick={() => {
                             setSelectedEpisode(ep);
-                            // Reset trial when switching episodes
                             if (!data.isFree && !isPremium) {
                               setTrialLeft(TRIAL_SECONDS);
                               setTrialDone(false);
                               setShowPaywall(false);
                             }
                           }}
-                          className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors text-left ${
+                          className={`flex items-center gap-1.5 px-2 py-2 rounded-xl text-xs font-bold transition-colors text-left ${
                             active
                               ? 'bg-primary text-primary-foreground glow-primary'
                               : 'bg-muted hover:bg-muted/70 text-foreground'
                           }`}
                         >
                           <Play
-                            className={`w-3.5 h-3.5 flex-shrink-0 ${active ? '' : 'text-primary'}`}
+                            className={`w-3 h-3 flex-shrink-0 ${active ? '' : 'text-primary'}`}
                           />
-                          <span className="truncate flex-1">{ep.title}</span>
+                          <span className="truncate flex-1 text-[11px]">{ep.title}</span>
                         </button>
                       );
                     })}
