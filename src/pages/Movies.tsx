@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import Header from '@/components/Header';
 import { Film, AlertCircle, RefreshCw, Search, Loader2, Lock, Sparkles } from 'lucide-react';
@@ -82,6 +82,33 @@ async function fetchManualMovies(dedupe: Set<string>): Promise<MovieCard[]> {
   }
 }
 
+/** Fetch admin-set upstream slugs to hide from the catalog. */
+async function fetchHiddenSlugs(): Promise<Set<string>> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'movies_config'));
+    if (!snap.exists()) return new Set();
+    const data = snap.data() as any;
+    return new Set(Array.isArray(data.hidden_slugs) ? data.hidden_slugs : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Fetch upstream slugs that have already been imported (so we don't show duplicates). */
+async function fetchImportedSlugs(): Promise<Set<string>> {
+  try {
+    const snap = await getDocs(collection(db, 'movies'));
+    const set = new Set<string>();
+    snap.docs.forEach((d) => {
+      const data = d.data() as any;
+      if (data.imported_from) set.add(data.imported_from);
+    });
+    return set;
+  } catch {
+    return new Set();
+  }
+}
+
 async function fetchPage(offset: number): Promise<string> {
   // First page: full HTML at /all/latest. Subsequent pages: pagination API.
   const url =
@@ -127,6 +154,15 @@ export default function Movies() {
     seenRef.current = new Set();
 
     try {
+      // 0) Pre-populate dedupe with hidden + already-imported upstream slugs,
+      //    so the upstream parser silently skips them.
+      const [hidden, imported] = await Promise.all([
+        fetchHiddenSlugs(),
+        fetchImportedSlugs(),
+      ]);
+      hidden.forEach((s) => seenRef.current.add(s));
+      imported.forEach((s) => seenRef.current.add(s));
+
       // 1) Admin-curated movies from Firestore first (shown at the top)
       const manual = await fetchManualMovies(seenRef.current);
       if (manual.length > 0) {
