@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import Header from '@/components/Header';
-import { Film, AlertCircle, RefreshCw, Search, Loader2 } from 'lucide-react';
+import { Film, AlertCircle, RefreshCw, Search, Loader2, Lock, Sparkles } from 'lucide-react';
 
 /**
  * Native Movies catalog.
@@ -21,6 +23,8 @@ interface MovieCard {
   title: string;
   poster: string;
   type: string;
+  source: 'manual' | 'upstream';
+  is_free?: boolean;
 }
 
 function parseCards(html: string, dedupe: Set<string>): MovieCard[] {
@@ -44,9 +48,38 @@ function parseCards(html: string, dedupe: Set<string>): MovieCard[] {
         slug.replace(/-/g, ' '),
       poster: card.querySelector('img')?.getAttribute('src') || '',
       type: card.querySelector('.type')?.textContent?.trim() || 'Movie',
+      source: 'upstream',
     });
   });
   return cards;
+}
+
+/** Fetch admin-curated movies from the Firestore `movies` collection. */
+async function fetchManualMovies(dedupe: Set<string>): Promise<MovieCard[]> {
+  try {
+    const snap = await getDocs(collection(db, 'movies'));
+    const list: MovieCard[] = [];
+    snap.docs.forEach((d) => {
+      const data = d.data() as any;
+      if (data.active === false) return;
+      const slug = data.slug || `m_${d.id}`;
+      if (dedupe.has(slug)) return;
+      dedupe.add(slug);
+      list.push({
+        slug,
+        title: data.title || 'Untitled',
+        poster: data.poster || '',
+        type: data.category || 'Movie',
+        source: 'manual',
+        is_free: !!data.is_free,
+      });
+    });
+    list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    return list;
+  } catch (e) {
+    console.error('Failed to load manual movies:', e);
+    return [];
+  }
 }
 
 async function fetchPage(offset: number): Promise<string> {
@@ -94,16 +127,25 @@ export default function Movies() {
     seenRef.current = new Set();
 
     try {
-      // Load the first page synchronously, then the next few in parallel
+      // 1) Admin-curated movies from Firestore first (shown at the top)
+      const manual = await fetchManualMovies(seenRef.current);
+      if (manual.length > 0) {
+        setMovies(manual);
+      }
+
+      // 2) Load the first upstream page synchronously
       const firstHtml = await fetchPage(0);
       const firstBatch = parseCards(firstHtml, seenRef.current);
       offsetRef.current = PAGE_SIZE;
-      setMovies(firstBatch);
+      if (firstBatch.length > 0) {
+        setMovies((prev) => [...prev, ...firstBatch]);
+      }
 
-      if (firstBatch.length === 0) {
+      if (manual.length === 0 && firstBatch.length === 0) {
         throw new Error('Hakuna movies kupatikana');
       }
 
+      // 3) Then the next few upstream pages in parallel
       const morePromises: Promise<MovieCard[]>[] = [];
       for (let i = 1; i < INITIAL_PAGES; i++) {
         morePromises.push(
@@ -243,6 +285,12 @@ export default function Movies() {
                   <div className="absolute top-2 right-2 z-10 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/90 text-primary-foreground">
                     {movie.type.toUpperCase()}
                   </div>
+                  {movie.source === 'manual' && (
+                    <div className="absolute top-2 left-2 z-10 flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-yellow-400/90 text-black">
+                      <Sparkles className="w-2.5 h-2.5" />
+                      EXCLUSIVE
+                    </div>
+                  )}
                   <div className="w-full aspect-[2/3] bg-muted/30 overflow-hidden relative">
                     {movie.poster ? (
                       <img

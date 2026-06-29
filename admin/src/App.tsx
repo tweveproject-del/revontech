@@ -17,6 +17,7 @@ import Notifications from './pages/Notifications';
 import Settings from './pages/Settings';
 import Ads from './pages/Ads';
 import Referrals from './pages/Referrals';
+import Movies from './pages/Movies';
 
 const queryClient = new QueryClient();
 
@@ -44,6 +45,7 @@ const App = () => (
             <Route path="/login" element={<AdminLogin />} />
             <Route path="/" element={<RequireAdmin><Dashboard /></RequireAdmin>} />
             <Route path="/channels" element={<RequireAdmin><Channels /></RequireAdmin>} />
+            <Route path="/movies" element={<RequireAdmin><Movies /></RequireAdmin>} />
             <Route path="/slider" element={<RequireAdmin><Slider /></RequireAdmin>} />
             <Route path="/plans" element={<RequireAdmin><Plans /></RequireAdmin>} />
             <Route path="/payments" element={<RequireAdmin><Payments /></RequireAdmin>} />

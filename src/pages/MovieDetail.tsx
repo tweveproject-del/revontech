@@ -1,11 +1,19 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+  collection, doc, getDoc, getDocs, query, where, onSnapshot,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { useAuth } from '@/contexts/AuthContext';
 import Header from '@/components/Header';
-import { ChevronLeft, Play, Film, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  ChevronLeft, Play, Film, AlertCircle, RefreshCw, Lock, Crown, CreditCard, Loader2,
+} from 'lucide-react';
 
 const SOURCE_ORIGIN = 'https://netswahili.com';
 const CORS_PROXY = 'https://proxy.cors.sh/';
 const PROXIED = (url: string) => CORS_PROXY + url;
+const TRIAL_SECONDS = 30;
 
 interface Episode {
   title: string;
@@ -18,9 +26,17 @@ interface MovieDetailData {
   description: string;
   episodes: Episode[];
   related: Array<{ slug: string; title: string; poster: string }>;
+  isFree: boolean;
 }
 
-/** Parse a netswahili movie page (HTML) into structured data. */
+interface Plan {
+  name: string;
+  plan_key: string;
+  amount: number;
+  currency: string;
+}
+
+/* ─────────── parsers for upstream movies (netswahili) ─────────── */
 function parseMoviePage(html: string): MovieDetailData {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
@@ -38,7 +54,6 @@ function parseMoviePage(html: string): MovieDetailData {
   const description =
     doc.querySelector('.details-description')?.textContent?.trim() || '';
 
-  // Episodes are inside .list-epsode divs with onclick="startDownload('DRIVE_URL', 'Episode N')"
   const episodes: Episode[] = [];
   doc.querySelectorAll('.list-epsode').forEach((el) => {
     const onclick = el.getAttribute('onclick') || '';
@@ -55,7 +70,6 @@ function parseMoviePage(html: string): MovieDetailData {
     }
   });
 
-  // Related movies (other cards on the page) — handle both anchor layouts
   const related: MovieDetailData['related'] = [];
   const seenRelated = new Set<string>();
   doc.querySelectorAll('.latest-grid .post-card').forEach((card) => {
@@ -74,12 +88,14 @@ function parseMoviePage(html: string): MovieDetailData {
     });
   });
 
-  return { title, poster, description, episodes, related };
+  return { title, poster, description, episodes, related, isFree: false };
 }
 
+/* ─────────── component ─────────── */
 export default function MovieDetail() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [data, setData] = useState<MovieDetailData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,22 +103,61 @@ export default function MovieDetail() {
   const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Subscription state
+  const [isPremium, setIsPremium] = useState(false);
+  const [trialLeft, setTrialLeft] = useState(TRIAL_SECONDS);
+  const [trialDone, setTrialDone] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const trialTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  /* — fetch movie data based on slug — */
   const fetchMovie = useCallback(async () => {
     if (!slug) return;
     setLoading(true);
     setError(null);
     setSelectedEpisode(null);
+    setShowPaywall(false);
+    setTrialDone(false);
+    setTrialLeft(TRIAL_SECONDS);
+
     try {
-      const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/post/${slug}`), {
-        headers: { 'x-requested-with': 'XMLHttpRequest' },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const html = await res.text();
-      const parsed = parseMoviePage(html);
-      setData(parsed);
-      // Auto-select first episode for instant playback
-      if (parsed.episodes.length > 0) {
-        setSelectedEpisode(parsed.episodes[0]);
+      // Firestore-backed movies use slug `m_<docId>` (or whatever was set as `slug` in admin)
+      // Try Firestore first; if not found, treat as upstream.
+      let firestoreMovie: any = null;
+      if (slug.startsWith('m_')) {
+        const docId = slug.slice(2);
+        const snap = await getDoc(doc(db, 'movies', docId));
+        if (snap.exists()) firestoreMovie = { id: snap.id, ...snap.data() };
+      } else {
+        // also try matching by slug field
+        // (rare — admin can set a custom slug)
+        // skipped here for perf; admin movies usually use m_ prefix
+      }
+
+      if (firestoreMovie) {
+        const parsed: MovieDetailData = {
+          title: firestoreMovie.title || 'Untitled',
+          poster: firestoreMovie.poster || '',
+          description: firestoreMovie.description || '',
+          episodes: firestoreMovie.drive_id
+            ? [{ title: 'Play', driveId: firestoreMovie.drive_id }]
+            : [],
+          related: [],
+          isFree: !!firestoreMovie.is_free,
+        };
+        setData(parsed);
+        if (parsed.episodes.length > 0) setSelectedEpisode(parsed.episodes[0]);
+      } else {
+        // Upstream movie via proxy
+        const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/post/${slug}`), {
+          headers: { 'x-requested-with': 'XMLHttpRequest' },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        const parsed = parseMoviePage(html);
+        setData(parsed);
+        if (parsed.episodes.length > 0) setSelectedEpisode(parsed.episodes[0]);
       }
     } catch (e: any) {
       console.error('Movie fetch failed:', e);
@@ -115,6 +170,80 @@ export default function MovieDetail() {
   useEffect(() => {
     fetchMovie();
   }, [fetchMovie, refreshKey]);
+
+  /* — real-time subscription check — */
+  useEffect(() => {
+    if (!user) return;
+    const q = query(collection(db, 'subscriptions'), where('user_id', '==', user.uid));
+    const unsub = onSnapshot(q, (snap) => {
+      const hasActive = snap.docs.some((d) => {
+        const data = d.data() as any;
+        if (data.status !== 'active') return false;
+        if (data.expires_at) {
+          const exp = new Date(data.expires_at).getTime();
+          if (exp < Date.now()) return false;
+        }
+        return true;
+      });
+      setIsPremium(hasActive);
+      if (hasActive) {
+        setShowPaywall(false);
+        setTrialDone(false);
+      }
+    });
+    return () => unsub();
+  }, [user]);
+
+  /* — fetch plans for paywall — */
+  useEffect(() => {
+    (async () => {
+      try {
+        const plansSnap = await getDocs(query(collection(db, 'plans')));
+        const list: Plan[] = [];
+        plansSnap.forEach((d) => {
+          const data = d.data() as any;
+          if (data.active !== false) list.push(data as Plan);
+        });
+        list.sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0));
+        setPlans(list);
+      } catch (e) {
+        console.error('plans fetch failed', e);
+      }
+    })();
+  }, []);
+
+  /* — trial countdown for non-premium users on premium movies — */
+  useEffect(() => {
+    if (trialTimerRef.current) {
+      clearInterval(trialTimerRef.current);
+      trialTimerRef.current = null;
+    }
+    if (!data) return;
+    if (data.isFree || isPremium || showPaywall || !selectedEpisode) return;
+
+    trialTimerRef.current = setInterval(() => {
+      setTrialLeft((prev) => {
+        if (prev <= 1) {
+          if (trialTimerRef.current) {
+            clearInterval(trialTimerRef.current);
+            trialTimerRef.current = null;
+          }
+          setTrialDone(true);
+          setShowPaywall(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      if (trialTimerRef.current) clearInterval(trialTimerRef.current);
+    };
+  }, [data, isPremium, selectedEpisode, showPaywall]);
+
+  /* — derived flags — */
+  const canPlay = !!data && (data.isFree || isPremium || (!trialDone && !showPaywall));
+  const formatPrice = (amt: number) => amt.toLocaleString();
 
   return (
     <div className="min-h-screen bg-background pb-24">
@@ -153,9 +282,9 @@ export default function MovieDetail() {
           </div>
         ) : data ? (
           <>
-            {/* Video player */}
-            <div className="bg-black">
-              {selectedEpisode ? (
+            {/* Video player area */}
+            <div className="bg-black relative">
+              {selectedEpisode && canPlay ? (
                 <div className="relative w-full aspect-video">
                   <iframe
                     key={selectedEpisode.driveId}
@@ -166,6 +295,56 @@ export default function MovieDetail() {
                     allowFullScreen
                     referrerPolicy="no-referrer"
                   />
+                  {/* Trial countdown */}
+                  {!isPremium && !data.isFree && !trialDone && (
+                    <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 px-2 py-1 rounded-full bg-yellow-500/90 text-black text-[10px] font-black">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      Jaribio: {trialLeft}s
+                    </div>
+                  )}
+                </div>
+              ) : showPaywall || (data && !data.isFree && !isPremium && trialDone) ? (
+                /* Paywall */
+                <div
+                  className="relative w-full aspect-video flex items-center justify-center bg-cover bg-center"
+                  style={data.poster ? { backgroundImage: `url(${data.poster})` } : undefined}
+                >
+                  <div className="absolute inset-0 bg-black/85 backdrop-blur-sm" />
+                  <div className="relative z-10 text-center px-6 max-w-md">
+                    <div className="w-16 h-16 mx-auto rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center mb-4">
+                      <Lock className="w-8 h-8 text-primary" />
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-black text-white mb-2">
+                      Movie hii ni ya Premium
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-300 mb-5">
+                      Lipia kifurushi cha subscription ili kuangalia bila kikomo
+                    </p>
+
+                    {plans.length > 0 && (
+                      <div className="grid grid-cols-2 gap-2 mb-4">
+                        {plans.slice(0, 4).map((p) => (
+                          <div
+                            key={p.plan_key}
+                            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-left"
+                          >
+                            <p className="text-[10px] text-slate-400 font-bold">{p.name}</p>
+                            <p className="text-sm font-black text-primary mt-0.5">
+                              {formatPrice(p.amount)} {p.currency}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <button
+                      onClick={() => navigate('/payment')}
+                      className="w-full py-3 rounded-xl bg-primary text-primary-foreground font-black text-sm glow-primary flex items-center justify-center gap-2"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      LIPIA SASA
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div
@@ -180,9 +359,25 @@ export default function MovieDetail() {
 
             {/* Info */}
             <div className="px-4 py-5">
-              <h1 className="text-lg sm:text-xl font-black text-foreground leading-tight mb-1">
-                {data.title}
-              </h1>
+              <div className="flex items-start gap-2 mb-1">
+                <h1 className="text-lg sm:text-xl font-black text-foreground leading-tight flex-1">
+                  {data.title}
+                </h1>
+                {data.isFree ? (
+                  <span className="text-[10px] font-black px-2 py-1 rounded-full bg-green-500/10 border border-green-500/30 text-green-400 flex-shrink-0">
+                    FREE
+                  </span>
+                ) : isPremium ? (
+                  <span className="text-[10px] font-black px-2 py-1 rounded-full bg-yellow-400/10 border border-yellow-400/30 text-yellow-400 flex-shrink-0 flex items-center gap-1">
+                    <Crown className="w-3 h-3" /> PREMIUM
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-black px-2 py-1 rounded-full bg-primary/10 border border-primary/30 text-primary flex-shrink-0 flex items-center gap-1">
+                    <Lock className="w-3 h-3" /> PREMIUM
+                  </span>
+                )}
+              </div>
+
               {selectedEpisode && (
                 <p className="text-xs text-primary font-bold mb-3">
                   Inacheza: {selectedEpisode.title}
@@ -195,7 +390,7 @@ export default function MovieDetail() {
               )}
 
               {/* Episode list */}
-              {data.episodes.length > 0 && (
+              {data.episodes.length > 1 && (
                 <div className="mb-6">
                   <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2">
                     Episodes ({data.episodes.length})
@@ -206,14 +401,24 @@ export default function MovieDetail() {
                       return (
                         <button
                           key={ep.driveId}
-                          onClick={() => setSelectedEpisode(ep)}
+                          onClick={() => {
+                            setSelectedEpisode(ep);
+                            // Reset trial when switching episodes
+                            if (!data.isFree && !isPremium) {
+                              setTrialLeft(TRIAL_SECONDS);
+                              setTrialDone(false);
+                              setShowPaywall(false);
+                            }
+                          }}
                           className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors text-left ${
                             active
                               ? 'bg-primary text-primary-foreground glow-primary'
                               : 'bg-muted hover:bg-muted/70 text-foreground'
                           }`}
                         >
-                          <Play className={`w-3.5 h-3.5 flex-shrink-0 ${active ? '' : 'text-primary'}`} />
+                          <Play
+                            className={`w-3.5 h-3.5 flex-shrink-0 ${active ? '' : 'text-primary'}`}
+                          />
                           <span className="truncate flex-1">{ep.title}</span>
                         </button>
                       );

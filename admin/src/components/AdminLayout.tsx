@@ -2,7 +2,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   LayoutDashboard, Tv, Image, Key, Users, Bell, LogOut, CreditCard,
-  Settings, DollarSign, Gift,
+  Settings, DollarSign, Gift, Film,
 } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -33,6 +33,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const navItems = [
     { to: '/',              label: 'Dashibodi',  icon: LayoutDashboard },
     { to: '/channels',      label: 'Vituo',      icon: Tv },
+    { to: '/movies',        label: 'Movies',     icon: Film },
     { to: '/slider',        label: 'Slider',     icon: Image },
     { to: '/plans',         label: 'Mipango',    icon: CreditCard },
     { to: '/payments',      label: 'Malipo',     icon: DollarSign },
