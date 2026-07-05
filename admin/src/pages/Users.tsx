@@ -104,9 +104,14 @@ export default function AdminUsers() {
       
       await updateDoc(doc(db, 'profiles', p.id), { plan: approvePlan, is_active: true });
       await fetchAll();
-      toast({ title: 'Success', description: 'Vifurushi imesasishwa!' });
-    } catch (error) {
+      toast({ title: '✅ Imefanikiwa', description: `Kifurushi cha ${planLabels[approvePlan] || approvePlan} kimetolewa!` });
+    } catch (error: any) {
       console.error("Error approving subscription:", error);
+      toast({
+        title: '❌ Hitilafu',
+        description: error?.message || 'Haikuweza kutoa kifurushi. Angalia rules za Firestore.',
+        variant: 'destructive'
+      });
     }
     setApproving(null);
   };

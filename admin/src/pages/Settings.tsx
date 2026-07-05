@@ -7,6 +7,9 @@ import { uploadToImgBB } from "@/lib/imgbb";
 
 export default function Settings() {
   const [whatsapp, setWhatsapp] = useState("");
+  const [whatsappChannel, setWhatsappChannel] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [tiktok, setTiktok] = useState("");
   const [youtube, setYoutube] = useState("");
   const [supportNumber, setSupportNumber] = useState("");
   const [fastlipaToken, setFastlipaToken] = useState("");
@@ -52,6 +55,9 @@ export default function Settings() {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setWhatsapp(data.whatsapp_url || "");
+        setWhatsappChannel(data.whatsapp_channel_url || "");
+        setInstagram(data.instagram_url || "");
+        setTiktok(data.tiktok_url || "");
         setYoutube(data.youtube_url || "");
         setSupportNumber(data.support_number || "");
         setFastlipaToken(data.fastlipa_token || "");
@@ -92,6 +98,9 @@ export default function Settings() {
       
       const payload = {
         whatsapp_url: whatsapp,
+        whatsapp_channel_url: whatsappChannel,
+        instagram_url: instagram,
+        tiktok_url: tiktok,
         youtube_url: youtube,
         support_number: supportNumber,
         fastlipa_token: fastlipaToken,
@@ -260,6 +269,42 @@ export default function Settings() {
                 className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
               />
               <p className="text-xs text-muted-foreground mt-1.5">Enter the WhatsApp number for customer support (include country code without +, e.g., 255...).</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">WhatsApp Channel URL</label>
+              <input
+                type="url"
+                value={whatsappChannel}
+                onChange={(e) => setWhatsappChannel(e.target.value)}
+                placeholder="https://whatsapp.com/channel/..."
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1.5">Public WhatsApp Channel that appears in the user side menu & About page.</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">Instagram URL</label>
+              <input
+                type="url"
+                value={instagram}
+                onChange={(e) => setInstagram(e.target.value)}
+                placeholder="https://instagram.com/..."
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1.5">Optional. Shown in the "Fuata Sisi" section if set.</p>
+            </div>
+
+            <div>
+              <label className="text-sm font-bold text-foreground mb-1 block">TikTok URL</label>
+              <input
+                type="url"
+                value={tiktok}
+                onChange={(e) => setTiktok(e.target.value)}
+                placeholder="https://tiktok.com/@..."
+                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+              />
+              <p className="text-xs text-muted-foreground mt-1.5">Optional. Shown in the "Fuata Sisi" section if set.</p>
             </div>
 
             <div>

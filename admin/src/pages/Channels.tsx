@@ -23,9 +23,10 @@ interface Channel {
   active: boolean;
 }
 
-const emptyForm = { 
-  name: '', url: '', img_url: '', category: 'General', 
-  type: 'hls', kid: '', key: '', is_free: false, sort_order: 0 
+const emptyForm = {
+  name: '', url: '', img_url: '', category: 'General',
+  type: 'hls', kid: '', key: '', is_free: false, sort_order: 0,
+  description: '', schedule: '', hero_img_url: ''
 };
 
 export default function AdminChannels() {
@@ -104,11 +105,15 @@ export default function AdminChannels() {
 
   const openEdit = (ch: Channel) => {
     setEditing(ch);
+    const anyCh = ch as any;
     setForm({
       name: ch.name, url: ch.url, img_url: ch.img_url || '',
       category: ch.category || 'General', type: ch.type || 'hls',
       kid: ch.kid || '', key: ch.key || '', is_free: ch.is_free || false,
-      sort_order: ch.sort_order || 0
+      sort_order: ch.sort_order || 0,
+      description: anyCh.description || '',
+      schedule: anyCh.schedule || '',
+      hero_img_url: anyCh.hero_img_url || ''
     });
     setShowForm(true);
   };
@@ -286,6 +291,43 @@ export default function AdminChannels() {
                 <div className="flex items-center justify-between p-3 bg-muted rounded-xl">
                   <div className="flex items-center gap-2"><Globe className="w-4 h-4 text-primary" /><span className="text-sm font-bold">Free</span></div>
                   <input type="checkbox" checked={form.is_free} onChange={(e) => setForm({...form, is_free: e.target.checked})} className="w-5 h-5 accent-primary" />
+                </div>
+
+                {/* --- Optional fields for user site redesign --- */}
+                <div className="pt-2 border-t border-border">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-primary mb-3">Ziada (Optional)</p>
+                  <div className="space-y-3">
+                    <div>
+                      <Label className="text-xs mb-1 block">Maelezo ya Kituo (Description)</Label>
+                      <textarea
+                        value={form.description}
+                        onChange={(e) => setForm({ ...form, description: e.target.value })}
+                        placeholder="Kituo cha michezo ya moja kwa moja..."
+                        rows={3}
+                        className="w-full bg-muted border border-border rounded-md px-3 py-2 text-sm resize-none"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1 block">Ratiba / Schedule</Label>
+                      <textarea
+                        value={form.schedule}
+                        onChange={(e) => setForm({ ...form, schedule: e.target.value })}
+                        placeholder="09:00 - Habari&#10;12:00 - Michezo Live&#10;..."
+                        rows={3}
+                        className="w-full bg-muted border border-border rounded-md px-3 py-2 text-sm resize-none font-mono"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1 block">Hero Background Image URL</Label>
+                      <Input
+                        value={form.hero_img_url}
+                        onChange={(e) => setForm({ ...form, hero_img_url: e.target.value })}
+                        placeholder="https://... (used in homepage hero slider)"
+                        className="bg-muted"
+                      />
+                      <p className="text-[10px] text-muted-foreground mt-1">Picha kubwa itakayotumika kwenye hero slider ya homepage.</p>
+                    </div>
+                  </div>
                 </div>
               </div>
               <Button onClick={handleSave} disabled={loading || !form.name || !form.url} className="w-full bg-primary text-primary-foreground glow-cyan h-12">

@@ -12,6 +12,9 @@ interface SliderImage {
   id: string;
   img_url: string;
   caption: string | null;
+  title?: string;
+  cta_label?: string;
+  cta_target?: string;
   sort_order: number;
   active: boolean;
 }
@@ -19,7 +22,14 @@ interface SliderImage {
 export default function AdminSlider() {
   const [slides, setSlides] = useState<SliderImage[]>([]);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ img_url: '', caption: '', sort_order: 0 });
+  const [form, setForm] = useState({
+    img_url: '',
+    caption: '',
+    title: '',
+    cta_label: '',
+    cta_target: '',
+    sort_order: 0,
+  });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -54,15 +64,18 @@ export default function AdminSlider() {
     if (!form.img_url) return;
     setSaving(true);
     try {
-      await addDoc(collection(db, 'slider_images'), { 
-        img_url: form.img_url, 
-        caption: form.caption || null, 
+      await addDoc(collection(db, 'slider_images'), {
+        img_url: form.img_url,
+        caption: form.caption || null,
+        title: form.title || null,
+        cta_label: form.cta_label || null,
+        cta_target: form.cta_target || null,
         sort_order: form.sort_order,
-        active: true 
+        active: true
       });
       await fetchSlides();
       setShowForm(false);
-      setForm({ img_url: '', caption: '', sort_order: 0 });
+      setForm({ img_url: '', caption: '', title: '', cta_label: '', cta_target: '', sort_order: 0 });
     } catch (error) {
       console.error("Error saving slide:", error);
     }
@@ -165,21 +178,53 @@ export default function AdminSlider() {
                 </div>
               </div>
               <div>
-                <Label className="text-xs mb-1 block">Maelezo</Label>
-                <Input 
-                  value={form.caption} 
-                  onChange={(e) => setForm((f) => ({ ...f, caption: e.target.value }))} 
-                  placeholder="Live Sports..." 
-                  className="bg-muted border-border" 
+                <Label className="text-xs mb-1 block">Kichwa (Hero Title)</Label>
+                <Input
+                  value={form.title}
+                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="Angalia Live Sasa"
+                  className="bg-muted border-border"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">Onyeshwa kwa font kubwa juu ya picha kwenye hero slider.</p>
+              </div>
+              <div>
+                <Label className="text-xs mb-1 block">Maelezo (Caption)</Label>
+                <Input
+                  value={form.caption}
+                  onChange={(e) => setForm((f) => ({ ...f, caption: e.target.value }))}
+                  placeholder="Michezo, filamu na burudani..."
+                  className="bg-muted border-border"
                 />
               </div>
               <div>
+                <Label className="text-xs mb-1 block">CTA Button Label</Label>
+                <Input
+                  value={form.cta_label}
+                  onChange={(e) => setForm((f) => ({ ...f, cta_label: e.target.value }))}
+                  placeholder="Angalia Sasa"
+                  className="bg-muted border-border"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">Ki-default ni "Angalia Sasa" — bonyeza kubadilisha.</p>
+              </div>
+              <div>
+                <Label className="text-xs mb-1 block">CTA Target</Label>
+                <Input
+                  value={form.cta_target}
+                  onChange={(e) => setForm((f) => ({ ...f, cta_target: e.target.value }))}
+                  placeholder="channelId  au  /movies  au  https://..."
+                  className="bg-muted border-border font-mono text-xs"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  Weka: (1) channel ID kutoka Firestore, (2) route ya ndani (mfano <code>/movies</code>), au (3) URL kamili ya nje.
+                </p>
+              </div>
+              <div>
                 <Label className="text-xs mb-1 block">Mpangilio</Label>
-                <Input 
-                  type="number" 
-                  value={form.sort_order} 
-                  onChange={(e) => setForm((f) => ({ ...f, sort_order: Number(e.target.value) }))} 
-                  className="bg-muted border-border" 
+                <Input
+                  type="number"
+                  value={form.sort_order}
+                  onChange={(e) => setForm((f) => ({ ...f, sort_order: Number(e.target.value) }))}
+                  className="bg-muted border-border"
                 />
               </div>
               <Button 

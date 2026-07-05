@@ -2,21 +2,38 @@ import { useState, useEffect } from 'react';
 import { collection, query, orderBy, getDocs, addDoc, deleteDoc, doc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
-import { Bell, Send, Trash2 } from 'lucide-react';
+import { Bell, Send, Trash2, CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+
+type NotifType = 'info' | 'success' | 'warning' | 'error';
 
 interface Notification {
   id: string;
   title: string;
   message: string;
+  type?: NotifType;
   created_at: any;
 }
+
+const TYPE_OPTIONS: Array<{
+  value: NotifType;
+  label: string;
+  Icon: typeof Info;
+  color: string;
+  bg: string;
+}> = [
+  { value: 'info', label: 'Info', Icon: Info, color: 'text-info', bg: 'bg-info/10 border-info/30' },
+  { value: 'success', label: 'Success', Icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-500/10 border-green-500/30' },
+  { value: 'warning', label: 'Warning', Icon: AlertTriangle, color: 'text-yellow-500', bg: 'bg-yellow-500/10 border-yellow-500/30' },
+  { value: 'error', label: 'Error', Icon: XCircle, color: 'text-red-500', bg: 'bg-red-500/10 border-red-500/30' },
+];
 
 export default function AdminNotifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
+  const [type, setType] = useState<NotifType>('info');
   const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -38,9 +55,10 @@ export default function AdminNotifications() {
     setSending(true);
     try {
       // 1. Save notification to Firestore
-      await addDoc(collection(db, 'notifications'), { 
-        title: title.trim(), 
+      await addDoc(collection(db, 'notifications'), {
+        title: title.trim(),
         message: message.trim(),
+        type,
         created_at: serverTimestamp()
       });
 
@@ -123,6 +141,30 @@ export default function AdminNotifications() {
               className="w-full bg-muted border border-border rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
+          <div>
+            <label className="text-xs text-foreground mb-1 block font-bold">Aina ya Arifa (Type)</label>
+            <div className="grid grid-cols-4 gap-2">
+              {TYPE_OPTIONS.map((opt) => {
+                const selected = type === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setType(opt.value)}
+                    className={`flex flex-col items-center gap-1 py-2 rounded-lg border text-[10px] font-black uppercase transition-all ${
+                      selected ? `${opt.bg} ${opt.color} border-2` : 'bg-muted border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <opt.Icon className="w-4 h-4" />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Aina huhamishwa kwa website — kila aina ina rangi na icon tofauti.
+            </p>
+          </div>
         </div>
         {msg && <p className="text-sm text-primary mt-2">{msg}</p>}
         <Button
@@ -147,14 +189,20 @@ export default function AdminNotifications() {
           <div className="space-y-2">
             {notifications.map((n) => {
               const date = n.created_at?.toDate ? n.created_at.toDate() : new Date(n.created_at);
+              const typeMeta = TYPE_OPTIONS.find((t) => t.value === (n.type as NotifType)) || TYPE_OPTIONS[0];
+              const TypeIcon = typeMeta.Icon;
               return (
                 <div key={n.id} className="cyber-card rounded-xl p-3 flex items-start gap-3">
-                  <div className="flex items-center gap-2 bg-primary/10 p-1.5 rounded-lg flex-shrink-0">
-                    <div className="w-0.5 h-4 bg-primary rounded-full glow-primary" />
-                    <Bell className="w-4 h-4 text-primary" />
+                  <div className={`flex items-center gap-2 p-2 rounded-lg flex-shrink-0 border ${typeMeta.bg}`}>
+                    <TypeIcon className={`w-4 h-4 ${typeMeta.color}`} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-foreground">{n.title}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-bold text-foreground">{n.title}</p>
+                      <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full ${typeMeta.color} ${typeMeta.bg} border`}>
+                        {typeMeta.label}
+                      </span>
+                    </div>
                     <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.message}</p>
                     <p className="text-xs text-muted-foreground/60 mt-1">{date.toLocaleString()}</p>
                   </div>

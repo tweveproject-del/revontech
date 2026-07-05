@@ -90,9 +90,10 @@ service cloud.firestore {
 
       allow list: if isSignedIn();
 
-      // Self-create at payment time
-      allow create: if isSignedIn() &&
-                       request.resource.data.user_id == request.auth.uid;
+      // Self-create at payment time OR admin manually grants a package
+      allow create: if isAdmin()
+                     || (isSignedIn() &&
+                        request.resource.data.user_id == request.auth.uid);
 
       // Cross-user create — referral reward only (free 1-day subscription
       // granted by creditReferrerOnSignup)

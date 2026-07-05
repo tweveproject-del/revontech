@@ -541,52 +541,63 @@ export default function Payment() {
   };
 
   if (step === 'success') return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen pb-20">
       <Header />
-      <div className="flex flex-col items-center justify-center px-6 py-16">
-        <div className="w-24 h-24 rounded-full bg-green-500/20 border-2 border-green-500 flex items-center justify-center mb-6 animate-bounce">
-          <Check className="w-12 h-12 text-green-400" />
+      <div className="flex flex-col items-center justify-center px-6 py-12 max-w-md mx-auto animate-slide-up">
+        <div className="w-24 h-24 rounded-full bg-success/15 border-2 border-success flex items-center justify-center mb-6 animate-breathe">
+          <Check className="w-12 h-12 text-success" />
         </div>
-        <h2 className="text-2xl font-black text-foreground mb-2">Payment Successful!</h2>
-        <p className="text-muted-foreground text-center text-sm mb-2">
-          You have successfully subscribed to <span className="text-primary font-bold">{selectedPlan?.name}</span>
+        <h2 className="text-h1 text-foreground mb-2 text-center">Malipo Yamefanikiwa!</h2>
+        <p className="text-body text-muted-foreground text-center mb-2">
+          Umejiunga kwa <span className="text-primary font-bold">{selectedPlan?.name}</span> — furahia burudani bila kikwazo.
         </p>
-        <button onClick={() => navigate('/')} className="w-full max-w-sm py-4 rounded-2xl bg-primary text-primary-foreground font-black text-lg glow-primary mt-6">
-          WATCH CHANNELS
+        <button
+          onClick={() => navigate('/')}
+          className="w-full py-4 rounded-2xl bg-primary text-primary-foreground font-black text-lg glow-primary mt-6 press tap-safe"
+        >
+          ANZA KUANGALIA
         </button>
       </div>
     </div>
   );
 
   if (step === 'failed') return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen pb-20">
       <Header />
-      <div className="flex flex-col items-center justify-center px-6 py-16">
-        <div className="w-24 h-24 rounded-full bg-destructive/20 border-2 border-destructive flex items-center justify-center mb-6">
-          <span className="text-4xl">✕</span>
+      <div className="flex flex-col items-center justify-center px-6 py-12 max-w-md mx-auto animate-slide-up">
+        <div className="w-24 h-24 rounded-full bg-destructive/15 border-2 border-destructive flex items-center justify-center mb-6">
+          <AlertTriangle className="w-12 h-12 text-destructive" />
         </div>
-        <h2 className="text-2xl font-black text-foreground mb-2">Payment Failed</h2>
-        <button onClick={() => setStep('select')} className="w-full max-w-sm py-4 rounded-2xl bg-primary text-primary-foreground font-black text-lg glow-primary mt-6">
-          TRY AGAIN
+        <h2 className="text-h1 text-foreground mb-2 text-center">Malipo Yameshindwa</h2>
+        <p className="text-body text-muted-foreground text-center mb-6">
+          Kuna tatizo la kupokea malipo yako. Tafadhali jaribu tena au wasiliana na support.
+        </p>
+        <button
+          onClick={() => setStep('select')}
+          className="w-full py-4 rounded-2xl bg-primary text-primary-foreground font-black text-lg glow-primary press tap-safe"
+        >
+          JARIBU TENA
         </button>
       </div>
     </div>
   );
 
   if (step === 'waiting') return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen pb-20">
       <Header />
-      <div className="flex flex-col items-center justify-center px-6 py-10">
+      <div className="flex flex-col items-center justify-center px-4 py-10 max-w-md mx-auto animate-slide-up">
         <div className="relative w-28 h-28 mb-6">
           <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping" />
           <div className="relative w-28 h-28 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center">
             <Lock className="w-12 h-12 text-primary" />
           </div>
         </div>
-        <h2 className="text-2xl font-black text-foreground mb-1">Kamilisha Malipo</h2>
-        <p className="text-muted-foreground text-center text-sm mb-6 font-medium">Tafadhali angalia simu yako na uweke PIN kuthibitisha malipo.</p>
-        
-        <div className="w-full max-w-sm cyber-card rounded-2xl p-5 mb-6 text-left border-primary/30">
+        <h2 className="text-h1 text-foreground mb-1 text-center">Kamilisha Malipo</h2>
+        <p className="text-body text-muted-foreground text-center mb-6">
+          Tafadhali angalia simu yako na uweke PIN kuthibitisha malipo.
+        </p>
+
+        <div className="w-full glass rounded-2xl p-5 mb-6 text-left">
           <div className="mb-4">
             <p className="text-xs text-muted-foreground">Kifurushi:</p>
             <p className="font-bold text-foreground">{selectedPlan?.name}</p>
@@ -632,26 +643,70 @@ export default function Payment() {
   );
 
   if (step === 'phone') return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen pb-20">
       <Header />
-      <div className="px-4 py-6 max-w-lg mx-auto">
-        <button onClick={() => setStep('select')} className="flex items-center gap-2 text-sm text-muted-foreground mb-6">← Back</button>
-        <div className="cyber-card rounded-2xl p-6">
-          <h2 className="font-black text-foreground mb-4">Ingiza Namba ya Malipo</h2>
-          <div className="mb-4">
-            <Label className="text-xs text-muted-foreground mb-1 block">Namba ya Simu</Label>
+      <div className="px-4 py-6 max-w-lg mx-auto animate-slide-up">
+        <button
+          onClick={() => setStep('select')}
+          className="flex items-center gap-2 text-sm text-muted-foreground mb-6 hover:text-foreground transition-colors press tap-safe"
+        >
+          ← Rudi Nyuma
+        </button>
+
+        {selectedPlan && (
+          <div className="glass rounded-2xl p-4 mb-4 flex items-center justify-between border border-primary/20">
+            <div>
+              <p className="text-caption uppercase tracking-widest">Kifurushi</p>
+              <p className="text-h2 text-foreground">{selectedPlan.name}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-caption uppercase tracking-widest">Kiasi</p>
+              <p className="text-h2 text-primary">
+                {selectedPlan.currency} {formatPrice(selectedPlan.amount)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="glass rounded-2xl p-6">
+          <h2 className="text-h2 text-foreground mb-4 flex items-center gap-2">
+            <Phone className="w-5 h-5 text-primary" />
+            Ingiza Namba ya Malipo
+          </h2>
+          <div className="mb-2">
+            <Label className="text-caption mb-1 block">Namba ya Simu</Label>
             <Input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0712 345 678"
-              className="bg-muted border-border text-lg"
+              className="bg-background/60 border-border text-lg"
               type="tel"
               maxLength={10}
             />
           </div>
-          {error && <p className="text-destructive text-sm mb-4">{error}</p>}
-          <button onClick={handlePay} disabled={loading} className="w-full py-6 bg-primary text-primary-foreground glow-primary font-black text-lg rounded-xl">
-            {loading ? 'Inaprocess...' : 'LIPIA SASA'}
+          {phone && network.name !== 'Mobile Money' && (
+            <p className="text-caption mb-4">
+              Mtandao: <span className="text-primary font-bold">{network.name}</span>
+            </p>
+          )}
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/30 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+              <p className="text-destructive text-sm">{error}</p>
+            </div>
+          )}
+          <button
+            onClick={handlePay}
+            disabled={loading}
+            className="w-full py-4 bg-primary text-primary-foreground glow-primary font-black text-lg rounded-xl disabled:opacity-50 press tap-safe flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" /> Inaprocess...
+              </>
+            ) : (
+              'LIPIA SASA'
+            )}
           </button>
         </div>
       </div>
@@ -659,54 +714,86 @@ export default function Payment() {
   );
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen pb-20">
       <Header />
-      <div className="px-4 py-6 max-w-lg mx-auto">
+      <div className="px-4 py-6 max-w-3xl mx-auto animate-fade-in">
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-black tracking-wide text-foreground mb-1">
-            Choose a <span className="text-primary text-glow-primary">Plan</span>
+          <h1 className="text-display text-foreground mb-1">
+            Chagua <span className="text-primary text-glow-primary">Kifurushi</span>
           </h1>
-          <p className="text-sm text-muted-foreground">Enjoy premium entertainment</p>
+          <p className="text-body text-muted-foreground">
+            Furahia burudani bila kikwazo — chagua kifurushi kinachokufaa.
+          </p>
         </div>
 
         {plansLoading ? (
-          <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-6">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-40 rounded-2xl skeleton" style={{ animationDelay: `${i * 50}ms` }} />
+            ))}
+          </div>
         ) : (
-        <div className="grid grid-cols-2 gap-3 mb-6">
-          {plans.map((plan, idx) => {
-            const style = PLAN_STYLES[idx % PLAN_STYLES.length];
-            const Icon = style.icon;
-            return (
-              <button
-                key={plan.id}
-                onClick={() => setSelected(plan.plan_key)}
-                className={`cyber-card rounded-2xl p-4 relative cursor-pointer transition-all duration-300 ${selected === plan.plan_key ? 'border-primary glow-primary' : 'border-border hover:border-muted-foreground/30'}`}
-              >
-                {plan.popular && (
-                  <div className="absolute top-2 right-2">
-                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">POPULAR</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-6">
+            {plans.map((plan, idx) => {
+              const style = PLAN_STYLES[idx % PLAN_STYLES.length];
+              const Icon = style.icon;
+              const isSelected = selected === plan.plan_key;
+              return (
+                <button
+                  key={plan.id}
+                  onClick={() => setSelected(plan.plan_key)}
+                  className={`text-left rounded-2xl p-5 relative cursor-pointer press tap-safe transition-all duration-300 glass ${
+                    isSelected
+                      ? 'border-primary shadow-lg shadow-primary/20 scale-[1.02]'
+                      : 'hover-lift'
+                  }`}
+                >
+                  {plan.popular && (
+                    <div className="absolute -top-2 left-1/2 -translate-x-1/2">
+                      <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-secondary text-secondary-foreground shadow">
+                        POPULAR
+                      </span>
+                    </div>
+                  )}
+                  <div className={`w-11 h-11 rounded-xl ${style.bgClass} flex items-center justify-center mb-3`}>
+                    <Icon className={`w-5 h-5 ${style.colorClass}`} />
                   </div>
-                )}
-                <div className={`w-9 h-9 rounded-xl ${style.bgClass} flex items-center justify-center mb-3`}>
-                  <Icon className={`w-5 h-5 ${style.colorClass}`} />
-                </div>
-                <p className="font-black text-foreground text-sm">{plan.name}</p>
-                <div className="flex items-baseline gap-0.5 mt-0.5">
-                  <span className={`text-lg font-black ${style.colorClass}`}>{formatPrice(plan.amount)}</span>
-                  <span className="text-[10px] text-muted-foreground"> {plan.currency}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                  <p className="text-h2 text-foreground">{plan.name}</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className={`text-2xl font-black ${style.colorClass}`}>
+                      {formatPrice(plan.amount)}
+                    </span>
+                    <span className="text-xs text-muted-foreground font-bold">
+                      {plan.currency}
+                    </span>
+                  </div>
+                  {Array.isArray(plan.features) && plan.features.length > 0 && (
+                    <ul className="mt-3 space-y-1">
+                      {plan.features.slice(0, 3).map((f, i) => (
+                        <li key={i} className="flex items-start gap-1.5 text-caption">
+                          <Check className="w-3 h-3 text-success shrink-0 mt-0.5" />
+                          <span className="line-clamp-1">{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {isSelected && (
+                    <div className="absolute top-3 right-3 w-6 h-6 rounded-full bg-primary flex items-center justify-center">
+                      <Check className="w-3.5 h-3.5 text-primary-foreground" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         )}
 
         <button
           disabled={!selected}
           onClick={handleProceed}
-          className="w-full py-4 rounded-2xl font-black text-lg tracking-wider bg-primary text-primary-foreground glow-primary disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-full py-4 rounded-2xl font-black text-lg tracking-wider bg-primary text-primary-foreground glow-primary disabled:opacity-40 disabled:cursor-not-allowed press tap-safe"
         >
-          {user ? 'PROCEED TO PAY' : 'REGISTER FIRST'}
+          {user ? 'ENDELEA KULIPIA' : 'JISAJILI KWANZA'}
         </button>
       </div>
     </div>

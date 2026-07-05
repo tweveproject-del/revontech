@@ -38,6 +38,25 @@
     --primary-glow: 0 100% 50%;
     --glow-effect: 0 0 20px hsl(0 100% 50% / 0.6);
 
+    /* Glass surfaces */
+    --glass-bg: 222 40% 12% / 0.55;
+    --glass-border: 210 20% 95% / 0.08;
+    --glass-highlight: 210 20% 95% / 0.04;
+
+    /* State colors (WCAG-friendly) */
+    --success: 142 76% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 0 0% 5%;
+    --info: 210 100% 60%;
+    --info-foreground: 0 0% 100%;
+
+    /* Motion */
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --duration-fast: 150ms;
+    --duration-base: 250ms;
+    --duration-slow: 400ms;
+
     --sidebar-background: 222 47% 5%;
     --sidebar-foreground: 215 15% 80%;
     --sidebar-primary: 0 100% 50%;
@@ -83,6 +102,36 @@
   }
 }
 
+/* Typography component classes — fluid & consistent across breakpoints */
+@layer components {
+  .text-display {
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.1;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+  .text-h1 {
+    font-size: clamp(1.5rem, 3.5vw, 2rem);
+    line-height: 1.2;
+    font-weight: 900;
+    letter-spacing: -0.015em;
+  }
+  .text-h2 {
+    font-size: clamp(1.05rem, 2.5vw, 1.35rem);
+    line-height: 1.3;
+    font-weight: 700;
+  }
+  .text-body {
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  .text-caption {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: hsl(var(--muted-foreground));
+  }
+}
+
 @layer utilities {
   .glow-primary {
     box-shadow: 0 0 20px hsl(var(--primary) / 0.4);
@@ -107,11 +156,81 @@
     border-color: hsl(var(--primary) / 0.5);
     box-shadow: 0 0 16px hsl(var(--primary) / 0.15);
   }
+
+  /* Glass surfaces (glassmorphism) */
+  .glass {
+    background: hsl(var(--glass-bg));
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid hsl(var(--glass-border));
+    box-shadow: inset 0 1px 0 0 hsl(var(--glass-highlight)),
+                0 8px 24px -8px hsl(0 0% 0% / 0.5);
+  }
+
+  .glass-strong {
+    background: hsl(222 40% 8% / 0.75);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid hsl(var(--glass-border));
+  }
+
+  /* Interaction primitives */
+  .press {
+    transition: transform var(--duration-fast) var(--ease-out-expo);
+  }
+  .press:active {
+    transform: scale(0.97);
+  }
+
+  .hover-lift {
+    transition: transform var(--duration-base) var(--ease-out-expo),
+                box-shadow var(--duration-base) var(--ease-out-expo);
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 32px -8px hsl(0 0% 0% / 0.6);
+  }
+
+  .tap-safe {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Skeleton shimmer */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: hsl(var(--muted));
+    border-radius: 0.5rem;
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, hsl(0 0% 100% / 0.06), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+
+  /* Legacy state color helpers used by inline styles */
+  .text-success { color: hsl(var(--success)); }
+  .text-warning { color: hsl(var(--warning)); }
+  .text-info { color: hsl(var(--info)); }
 }
 
+/* Animation keyframes */
 @keyframes shimmer {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
+}
+
+/* Reduced-motion — neutralize animations for users who prefer it */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -120,4 +239,12 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Safe-area for iOS notches / home indicators */
+.safe-bottom {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+.safe-top {
+  padding-top: calc(0.5rem + env(safe-area-inset-top));
 }
