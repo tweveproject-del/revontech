@@ -17,6 +17,7 @@ export default function Settings() {
   const [palmpesaUserId, setPalmpesaUserId] = useState("");
   const [sonicpesaApiKey, setSonicpesaApiKey] = useState("");
   const [sonicpesaSecretKey, setSonicpesaSecretKey] = useState("");
+  const [snippeApiKey, setSnippeApiKey] = useState("");
   const [activeGateway, setActiveGateway] = useState("fastlipa");
   
   // App Version Control States
@@ -65,6 +66,7 @@ export default function Settings() {
         setPalmpesaUserId(data.palmpesa_user_id || "");
         setSonicpesaApiKey(data.sonicpesa_api_key || "");
         setSonicpesaSecretKey(data.sonicpesa_secret_key || "");
+        setSnippeApiKey(data.snippe_api_key || "");
         setActiveGateway(data.active_gateway || "fastlipa");
         setVersionCode(data.latest_version_code !== undefined ? data.latest_version_code : "");
         setVersionName(data.latest_version_name || "");
@@ -108,6 +110,7 @@ export default function Settings() {
         palmpesa_user_id: palmpesaUserId,
         sonicpesa_api_key: sonicpesaApiKey,
         sonicpesa_secret_key: sonicpesaSecretKey,
+        snippe_api_key: snippeApiKey,
         active_gateway: activeGateway,
         latest_version_code: versionCode !== "" ? Number(versionCode) : 0,
         latest_version_name: versionName,
@@ -162,11 +165,29 @@ export default function Settings() {
               onChange={(e) => setActiveGateway(e.target.value)}
               className="bg-background border border-border rounded-xl px-3 py-2 text-sm font-bold text-foreground focus:border-primary outline-none min-w-[150px]"
             >
+              <option value="snippe">Snippe</option>
               <option value="fastlipa">FastLipa</option>
               <option value="palmpesa">PalmPesa</option>
               <option value="sonicpesa">SonicPesa</option>
             </select>
           </div>
+
+          {activeGateway === 'snippe' && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-black text-primary uppercase tracking-wider">Snippe API Configuration</h3>
+              <div>
+                <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1 block">Snippe API Key (Bearer Token)</label>
+                <input
+                  type="text"
+                  value={snippeApiKey}
+                  onChange={(e) => setSnippeApiKey(e.target.value)}
+                  placeholder="snp_..."
+                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
+                />
+                <p className="text-xs text-muted-foreground mt-1.5">Weka API Key yako ya Snippe kutoka Dashboard (<a href="https://snippe.sh" target="_blank" rel="noreferrer" className="text-primary underline">https://snippe.sh</a> &rarr; Settings &rarr; API Keys) kuruhusu malipo ya USSD Push ya M-Pesa, Airtel Money, Mixx/Tigo, na Halotel.</p>
+              </div>
+            </div>
+          )}
 
           {activeGateway === 'fastlipa' && (
             <div className="space-y-4">

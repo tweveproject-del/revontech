@@ -54,6 +54,7 @@ export default function Payment() {
     palmpesaUserId: '',
     sonicpesaApiKey: '',
     sonicpesaSecretKey: '',
+    snippeApiKey: '',
     activeGateway: 'fastlipa'
   });
 
@@ -84,6 +85,7 @@ export default function Payment() {
             palmpesaUserId: data.palmpesa_user_id || '',
             sonicpesaApiKey: data.sonicpesa_api_key || '',
             sonicpesaSecretKey: data.sonicpesa_secret_key || '',
+            snippeApiKey: data.snippe_api_key || '',
             activeGateway: data.active_gateway || 'fastlipa'
           });
         }
@@ -167,12 +169,81 @@ export default function Payment() {
       setOrderId(subRef.id);
       setStep('waiting');
 
-      // Initiate Auto Payment (PalmPesa, FastLipa or SonicPesa)
+      // Initiate Auto Payment (PalmPesa, FastLipa, SonicPesa or Snippe)
       let tranID = '';
       let palmPesaOrderId = '';
       let sonicPesaOrderId = '';
+      let snippeReference = '';
 
-      if (settings.activeGateway === 'palmpesa' && settings.palmpesaToken) {
+      if (settings.activeGateway === 'snippe' && settings.snippeApiKey) {
+        try {
+          const intlPhone = cleaned.startsWith('0') ? '255' + cleaned.substring(1) : (cleaned.startsWith('255') ? cleaned : '255' + cleaned);
+          const nameParts = (profile?.display_name || user?.displayName || "RevonTech Customer").trim().split(' ');
+          const firstname = nameParts[0] || 'RevonTech';
+          const lastname = nameParts.slice(1).join(' ') || 'Customer';
+          const email = profile?.email || user?.email || "customer@revontv.com";
+
+          const snippePayload = {
+            payment_type: 'mobile',
+            details: {
+              amount: Number(selectedPlan.amount),
+              currency: 'TZS'
+            },
+            phone_number: intlPhone,
+            customer: {
+              firstname,
+              lastname,
+              email
+            },
+            metadata: {
+              order_id: orderId,
+              user_id: user.uid,
+              plan_key: selectedPlan.plan_key
+            }
+          };
+
+          const snippeHeaders = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': `Bearer ${settings.snippeApiKey.trim()}`,
+            'Idempotency-Key': `RT_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`
+          };
+
+          let res;
+          try {
+            res = await fetch('/api/snippe/v1/payments', {
+              method: 'POST',
+              headers: snippeHeaders,
+              body: JSON.stringify(snippePayload)
+            });
+            if (!res.ok && res.status === 404) {
+              throw new Error('Proxy not found');
+            }
+          } catch {
+            res = await fetch('https://api.snippe.sh/v1/payments', {
+              method: 'POST',
+              headers: snippeHeaders,
+              body: JSON.stringify(snippePayload)
+            });
+          }
+
+          const apiData = await res.json();
+          console.log("Snippe initiation response:", apiData);
+          const ref = apiData?.data?.reference || apiData?.reference;
+          if (ref) {
+            snippeReference = ref;
+            console.log("Snippe initiated successfully, reference:", snippeReference);
+            await updateDoc(doc(db, 'subscriptions', subRef.id), {
+              snippe_reference: snippeReference,
+              gateway: 'snippe'
+            });
+          } else {
+            console.error("Snippe initiation error:", apiData);
+          }
+        } catch (apiErr) {
+          console.error("Snippe API Error:", apiErr);
+        }
+      } else if (settings.activeGateway === 'palmpesa' && settings.palmpesaToken) {
         try {
           const res = await fetch('/api/palmpesa/api/palmpesa/initiate', {
             method: 'POST',
@@ -290,7 +361,84 @@ export default function Payment() {
           return;
         }
 
-        if (settings.activeGateway === 'palmpesa' && settings.palmpesaToken) {
+        if (settings.activeGateway === 'snippe' && settings.snippeApiKey && snippeReference) {
+          try {
+            let res;
+            try {
+              res = await fetch(`/api/snippe/v1/payments/${snippeReference}`, {
+                method: 'GET',
+                headers: {
+                  'Accept': 'application/json',
+                  'Authorization': `Bearer ${settings.snippeApiKey.trim()}`
+                }
+              });
+              if (!res.ok && res.status === 404) {
+                throw new Error('Proxy not found');
+              }
+            } catch {
+              res = await fetch(`https://api.snippe.sh/v1/payments/${snippeReference}`, {
+                method: 'GET',
+                headers: {
+                  'Accept': 'application/json',
+                  'Authorization': `Bearer ${settings.snippeApiKey.trim()}`
+                }
+              });
+            }
+
+            const data = await res.json();
+            console.log("Snippe Polling Status Response:", data);
+            const payStatus = (data?.data?.status || data?.status || '').toLowerCase();
+            console.log("Snippe payment status:", payStatus);
+
+            if (payStatus === 'completed') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+
+              const now = new Date();
+              const expDate = new Date();
+              let days = selectedPlan.duration_days;
+              
+              if (!days) {
+                const key = (selectedPlan.plan_key || '').toLowerCase();
+                if (key.includes('day') || key.includes('siku')) days = 1;
+                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
+                else if (key.includes('week') || key.includes('wiki')) days = 7;
+                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
+                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
+                else days = 30;
+              }
+              
+              expDate.setDate(now.getDate() + days);
+
+              try {
+                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
+                  status: 'active',
+                  starts_at: now.toISOString(),
+                  expires_at: expDate.toISOString()
+                });
+
+                await updateDoc(doc(db, 'profiles', user.uid), {
+                  plan: selectedPlan.plan_key,
+                  is_active: true
+                });
+                await refreshProfile();
+                setStep('success');
+              } catch (writeErr) {
+                console.error("Error granting premium plan:", writeErr);
+                refreshProfile();
+                setStep('success');
+              }
+            } else if (payStatus === 'failed' || payStatus === 'voided' || payStatus === 'expired') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+              setStep('failed');
+            }
+          } catch (e) {
+            console.error("Snippe Polling Error:", e);
+          }
+        } else if (settings.activeGateway === 'palmpesa' && settings.palmpesaToken) {
           try {
             const res = await fetch('/api/palmpesa/api/order-status', {
               method: 'POST',

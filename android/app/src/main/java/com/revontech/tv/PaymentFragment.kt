@@ -54,6 +54,7 @@ class PaymentFragment : Fragment() {
     private var fastlipaToken = ""
     private var sonicpesaApiKey = ""
     private var sonicpesaSecretKey = ""
+    private var snippeApiKey = ""
 
     private var transactionId = ""
     private var currentOrderId = ""
@@ -171,6 +172,7 @@ class PaymentFragment : Fragment() {
                     fastlipaToken = doc.getString("fastlipa_token") ?: ""
                     sonicpesaApiKey = doc.getString("sonicpesa_api_key") ?: ""
                     sonicpesaSecretKey = doc.getString("sonicpesa_secret_key") ?: ""
+                    snippeApiKey = doc.getString("snippe_api_key") ?: ""
                 }
             }
     }
@@ -337,6 +339,43 @@ class PaymentFragment : Fragment() {
                         .addHeader("X-SECRET-KEY", sonicpesaSecretKey)
                         .build()
                 }
+                "snippe" -> {
+                    val intlPhone = if (phone.startsWith("0")) "255" + phone.substring(1) else phone
+                    val nameParts = name.trim().split(" ")
+                    val firstname = if (nameParts.isNotEmpty()) nameParts[0] else "RevonTech"
+                    val lastname = if (nameParts.size > 1) nameParts.drop(1).joinToString(" ") else "Customer"
+
+                    val detailsObj = JSONObject().apply {
+                        put("amount", plan.price.toIntOrNull() ?: 500)
+                        put("currency", "TZS")
+                    }
+
+                    val customerObj = JSONObject().apply {
+                        put("firstname", firstname)
+                        put("lastname", lastname)
+                        put("email", if (email.isNotEmpty()) email else "customer@revontv.com")
+                    }
+
+                    val metadataObj = JSONObject().apply {
+                        put("order_id", transactionId)
+                    }
+
+                    val json = JSONObject().apply {
+                        put("payment_type", "mobile")
+                        put("details", detailsObj)
+                        put("phone_number", intlPhone)
+                        put("customer", customerObj)
+                        put("metadata", metadataObj)
+                    }
+
+                    val body = json.toString().toRequestBody("application/json".toMediaTypeOrNull())
+                    request = Request.Builder()
+                        .url("https://api.snippe.sh/v1/payments")
+                        .post(body)
+                        .addHeader("Authorization", "Bearer $snippeApiKey")
+                        .addHeader("Idempotency-Key", "RT_${System.currentTimeMillis()}")
+                        .build()
+                }
                 else -> {
                     val act = activity
                     if (act == null || !isAdded || getContext() == null) return
@@ -369,6 +408,14 @@ class PaymentFragment : Fragment() {
                         try {
                             val jsonResponse = JSONObject(bodyString)
                             when (activeGateway.lowercase()) {
+                                "snippe" -> {
+                                    val dataObj = jsonResponse.optJSONObject("data")
+                                    var ref = dataObj?.optString("reference", "") ?: ""
+                                    if (ref.isEmpty()) {
+                                        ref = jsonResponse.optString("reference", "")
+                                    }
+                                    currentOrderId = ref
+                                }
                                 "palmpesa" -> {
                                     var pOrderId = jsonResponse.optString("order_id", "")
                                     val pDataObj = jsonResponse.optJSONObject("data")
@@ -413,6 +460,7 @@ class PaymentFragment : Fragment() {
 
                             if (currentOrderId.isNotEmpty()) {
                                 val updateField = when (activeGateway.lowercase()) {
+                                    "snippe" -> "snippe_reference"
                                     "palmpesa" -> "palm_order_id"
                                     "fastlipa" -> "fastlipa_tran_id"
                                     "sonicpesa" -> "sonic_order_id"
@@ -479,6 +527,13 @@ class PaymentFragment : Fragment() {
         val request: Request
 
         when (activeGateway.lowercase()) {
+            "snippe" -> {
+                request = Request.Builder()
+                    .url("https://api.snippe.sh/v1/payments/$currentOrderId")
+                    .get()
+                    .addHeader("Authorization", "Bearer $snippeApiKey")
+                    .build()
+            }
             "palmpesa" -> {
                 val jsonBody = JSONObject().apply {
                     put("order_id", currentOrderId)
@@ -527,6 +582,13 @@ class PaymentFragment : Fragment() {
                         var isPaid = false
 
                         when (activeGateway.lowercase()) {
+                            "snippe" -> {
+                                val dataObj = json.optJSONObject("data")
+                                val status = dataObj?.optString("status", "") ?: json.optString("status", "")
+                                if (status.equals("completed", ignoreCase = true)) {
+                                    isPaid = true
+                                }
+                            }
                             "palmpesa" -> {
                                 val dataObj = json.optJSONObject("data")
                                 val dataArr = json.optJSONArray("data")

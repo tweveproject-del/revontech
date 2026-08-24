@@ -26,6 +26,11 @@ export default defineConfig(({ mode }) => ({
         target: 'https://api.sonicpesa.com/api/v1',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/sonicpesa/, '')
+      },
+      '/api/snippe': {
+        target: 'https://api.snippe.sh',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/snippe/, '')
       }
     }
   },

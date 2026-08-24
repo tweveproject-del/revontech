@@ -25,7 +25,7 @@ export default function AdminPayments() {
         total++;
         
         const isManual = item.is_manual === true || item.gateway === 'manual' || (
-          !item.gateway && !item.tran_id && !item.tranID && !item.order_id && !item.palm_order_id && !item.sonic_order_id
+          !item.gateway && !item.tran_id && !item.tranID && !item.order_id && !item.palm_order_id && !item.sonic_order_id && !item.snippe_reference && !item.snippe_order_id && !item.reference
         );
 
         if (item.status === 'active') {
