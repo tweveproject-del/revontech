@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { collection, getDocs, query, where, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
-import { Gift, Users, Trophy, Search, RefreshCw, ChevronRight } from 'lucide-react';
+import { Gift, Users, Trophy, Search, RefreshCw, ChevronRight, DollarSign, CheckCircle2, XCircle } from 'lucide-react';
 
 interface ReferrerProfile {
   id: string;
@@ -11,6 +11,7 @@ interface ReferrerProfile {
   referral_code: string;
   referral_count: number;
   reward_claimed: number;
+  pending_commissions?: number;
 }
 
 interface ReferralEntry {
@@ -19,6 +20,8 @@ interface ReferralEntry {
   phone: string | null;
   referred_by: string;
   created_at: any;
+  has_purchased?: boolean;
+  total_spent?: number;
 }
 
 export default function AdminReferrals() {
@@ -36,6 +39,23 @@ export default function AdminReferrals() {
       const snap = await getDocs(collection(db, 'profiles'));
       const all = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
 
+      // Fetch all subscriptions to determine purchase status
+      const subsSnap = await getDocs(collection(db, 'subscriptions'));
+      const subscriptions = subsSnap.docs.map(d => ({ id: d.id, ...d.data() } as any));
+
+      // Build a map of user purchases: userId => { has_purchased, total_spent }
+      const purchaseMap: Record<string, { has_purchased: boolean; total_spent: number }> = {};
+      subscriptions.forEach((sub: any) => {
+        // Only count paid subscriptions (not referral rewards)
+        if (sub.gateway !== 'referral' && sub.amount > 0 && sub.status === 'active') {
+          const userId = sub.user_id;
+          if (!purchaseMap[userId]) {
+            purchaseMap[userId] = { has_purchased: true, total_spent: 0 };
+          }
+          purchaseMap[userId].total_spent += sub.amount;
+        }
+      });
+
       // Referrers = profiles with a referral_code and at least 0 referral_count
       const referrerList: ReferrerProfile[] = all
         .filter((p: any) => p.referral_code)
@@ -46,6 +66,7 @@ export default function AdminReferrals() {
           referral_code: p.referral_code,
           referral_count: p.referral_count || 0,
           reward_claimed: p.reward_claimed || 0,
+          pending_commissions: p.pending_commissions || 0,
         }))
         .sort((a: ReferrerProfile, b: ReferrerProfile) => b.referral_count - a.referral_count);
 
@@ -56,12 +77,15 @@ export default function AdminReferrals() {
         .forEach((p: any) => {
           const code = p.referred_by;
           if (!map[code]) map[code] = [];
+          const userPurchaseInfo = purchaseMap[p.id] || { has_purchased: false, total_spent: 0 };
           map[code].push({
             id: p.id,
             display_name: p.display_name || null,
             phone: p.phone || null,
             referred_by: code,
             created_at: p.created_at,
+            has_purchased: userPurchaseInfo.has_purchased,
+            total_spent: userPurchaseInfo.total_spent,
           });
         });
 
@@ -82,6 +106,7 @@ export default function AdminReferrals() {
 
   const totalReferrals = referrers.reduce((s, r) => s + r.referral_count, 0);
   const totalRewards = referrers.reduce((s, r) => s + r.reward_claimed, 0);
+  const totalCommissions = referrers.reduce((s, r) => s + (r.pending_commissions || 0), 0);
   const activeReferrers = referrers.filter(r => r.referral_count > 0).length;
 
   return (
@@ -93,7 +118,7 @@ export default function AdminReferrals() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-3 mb-6">
+        <div className="grid grid-cols-4 gap-3 mb-6">
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
             <Users className="w-5 h-5 text-primary mx-auto mb-1" />
             <p className="text-2xl font-black text-foreground">{activeReferrers}</p>
@@ -103,6 +128,11 @@ export default function AdminReferrals() {
             <Gift className="w-5 h-5 text-green-400 mx-auto mb-1" />
             <p className="text-2xl font-black text-foreground">{totalReferrals}</p>
             <p className="text-xs text-muted-foreground">Total Referrals</p>
+          </div>
+          <div className="bg-card border border-border rounded-2xl p-4 text-center">
+            <DollarSign className="w-5 h-5 text-blue-400 mx-auto mb-1" />
+            <p className="text-2xl font-black text-foreground">{totalCommissions.toLocaleString()} TZS</p>
+            <p className="text-xs text-muted-foreground">Pending Commissions</p>
           </div>
           <div className="bg-card border border-border rounded-2xl p-4 text-center">
             <Trophy className="w-5 h-5 text-yellow-400 mx-auto mb-1" />
@@ -165,6 +195,12 @@ export default function AdminReferrals() {
                         <p className="font-black text-sm text-foreground">{r.referral_count}</p>
                         <p className="text-[10px] text-muted-foreground">Referrals</p>
                       </div>
+                      {(r.pending_commissions || 0) > 0 && (
+                        <div className="flex items-center gap-1 bg-blue-400/10 border border-blue-400/20 rounded-full px-2 py-0.5">
+                          <DollarSign className="w-3 h-3 text-blue-400" />
+                          <span className="text-[10px] font-black text-blue-400">{(r.pending_commissions || 0).toLocaleString()}</span>
+                        </div>
+                      )}
                       {r.reward_claimed > 0 && (
                         <div className="flex items-center gap-1 bg-yellow-400/10 border border-yellow-400/20 rounded-full px-2 py-0.5">
                           <Trophy className="w-3 h-3 text-yellow-400" />
@@ -187,6 +223,17 @@ export default function AdminReferrals() {
                               <span className="w-4 text-muted-foreground font-bold">{i + 1}.</span>
                               <span className="font-bold text-foreground truncate flex-1">{entry.display_name || 'User'}</span>
                               <span className="text-muted-foreground">{entry.phone || '—'}</span>
+                              {entry.has_purchased ? (
+                                <div className="flex items-center gap-1 bg-green-400/10 border border-green-400/20 rounded-full px-2 py-0.5" title={`Total spent: ${entry.total_spent?.toLocaleString()} TZS`}>
+                                  <CheckCircle2 className="w-3 h-3 text-green-400" />
+                                  <span className="text-[10px] font-black text-green-400">{entry.total_spent?.toLocaleString()}</span>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1 bg-red-400/10 border border-red-400/20 rounded-full px-2 py-0.5" title="No purchase yet">
+                                  <XCircle className="w-3 h-3 text-red-400" />
+                                  <span className="text-[10px] font-black text-red-400">No Purchase</span>
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>

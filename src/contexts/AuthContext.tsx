@@ -19,8 +19,8 @@ function generateReferralCode(uid: string): string {
 
 /**
  * Called right after a new user signs up with a referral code.
- * - Increments referrer's referral_count by 1
- * - Every 3 signups adds 1 day of free access (cumulative, progressive)
+ * - Only increments referrer's referral_count by 1
+ * - NO rewards given until the referred user buys a package
  */
 async function creditReferrerOnSignup(referralCode: string) {
   try {
@@ -31,66 +31,10 @@ async function creditReferrerOnSignup(referralCode: string) {
     if (refSnap.empty) return;
 
     const referrerDoc = refSnap.docs[0];
-    const referrerData = referrerDoc.data();
     const referrerUid = referrerDoc.id;
 
-    const newCount = (referrerData.referral_count || 0) + 1;
+    // Only increment the referral count, no rewards yet
     await updateDoc(doc(db, 'profiles', referrerUid), { referral_count: increment(1) });
-
-    const REFERRALS_PER_DAY = 3;
-    const totalDaysEarned = Math.floor(newCount / REFERRALS_PER_DAY);
-    const previousDaysEarned = Math.floor((newCount - 1) / REFERRALS_PER_DAY);
-    if (totalDaysEarned <= previousDaysEarned) return;
-
-    const freeDaysToAdd = totalDaysEarned - previousDaysEarned;
-    const now = new Date();
-
-    const subQ = query(
-      collection(db, 'subscriptions'),
-      where('user_id', '==', referrerUid),
-      where('gateway', '==', 'referral'),
-      where('status', '==', 'active')
-    );
-    const subSnap = await getDocs(subQ);
-
-    if (!subSnap.empty) {
-      const existingSub = subSnap.docs[0];
-      const existingData = existingSub.data();
-      const currentExpiry = existingData.expires_at ? new Date(existingData.expires_at) : now;
-      const baseDate = currentExpiry > now ? currentExpiry : now;
-      const newExpiry = new Date(baseDate.getTime() + freeDaysToAdd * 86400000);
-
-      await updateDoc(doc(db, 'subscriptions', existingSub.id), {
-        expires_at: newExpiry.toISOString(),
-        referral_count_at_grant: newCount,
-      });
-      await updateDoc(doc(db, 'profiles', referrerUid), {
-        plan: 'day',
-        is_active: true,
-        reward_claimed: increment(freeDaysToAdd),
-      });
-    } else {
-      const expiry = new Date(now.getTime() + freeDaysToAdd * 86400000);
-      await addDoc(collection(db, 'subscriptions'), {
-        user_id: referrerUid,
-        plan: 'day',
-        status: 'active',
-        amount: 0,
-        phone: referrerData.phone || '',
-        order_id: `REF_${Date.now()}`,
-        starts_at: now.toISOString(),
-        expires_at: expiry.toISOString(),
-        is_manual: true,
-        gateway: 'referral',
-        referral_count_at_grant: newCount,
-        created_at: serverTimestamp(),
-      });
-      await updateDoc(doc(db, 'profiles', referrerUid), {
-        plan: 'day',
-        is_active: true,
-        reward_claimed: increment(freeDaysToAdd),
-      });
-    }
   } catch (err) {
     console.error('Error crediting referrer on signup:', err);
   }
@@ -107,6 +51,7 @@ interface Profile {
   referred_by?: string | null;
   referral_count?: number;
   reward_claimed?: number;
+  pending_commissions?: number; // Track commissions waiting to be paid
 }
 
 interface AuthContextType {
@@ -208,6 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         referred_by: validReferredBy,
         referral_count: 0,
         reward_claimed: 0,
+        pending_commissions: 0,
       };
 
       await setDoc(doc(db, 'profiles', user.uid), newProfile);

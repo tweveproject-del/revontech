@@ -24,8 +24,9 @@ service cloud.firestore {
 
     // Only the referral-system fields may be written by any authenticated
     // user (used when creditReferrerOnSignup updates the referrer's profile)
+    // Note: Cloud Functions bypass these rules and have admin privileges
     function isReferralFieldUpdate() {
-      let allowed = ['referral_count', 'reward_claimed', 'plan', 'is_active'];
+      let allowed = ['referral_count', 'reward_claimed', 'plan', 'is_active', 'pending_commissions'];
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowed);
     }
 
@@ -81,6 +82,9 @@ service cloud.firestore {
 
     // ════════════════════════════════════════════════════════════════════════
     //  SUBSCRIPTIONS
+    //  Note: Cloud Functions (running with admin privileges) can update
+    //  referral_credited, referral_commission_amount, and 
+    //  referral_commission_percentage fields automatically
     // ════════════════════════════════════════════════════════════════════════
     match /subscriptions/{docId} {
       allow read: if isSignedIn() &&

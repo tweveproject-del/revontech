@@ -40,6 +40,9 @@ export default function Settings() {
   const [appDownloadUrl, setAppDownloadUrl] = useState("");
   const [appPreviews, setAppPreviews] = useState<string[]>([]);
 
+  // Referral Commission Settings
+  const [referralCommissionPercentage, setReferralCommissionPercentage] = useState<string | number>("10");
+
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
@@ -82,6 +85,7 @@ export default function Settings() {
         setAppReviewsCount(data.app_reviews_count || "1,250");
         setAppDownloadUrl(data.app_download_url || "");
         setAppPreviews(data.app_previews || []);
+        setReferralCommissionPercentage(data.referral_commission_percentage !== undefined ? data.referral_commission_percentage : "10");
       }
     } catch (err: any) {
       console.error(err);
@@ -126,6 +130,7 @@ export default function Settings() {
         app_reviews_count: appReviewsCount,
         app_download_url: appDownloadUrl,
         app_previews: appPreviews,
+        referral_commission_percentage: referralCommissionPercentage !== "" ? Number(referralCommissionPercentage) : 10,
         updated_at: new Date().toISOString()
       };
 
@@ -457,6 +462,41 @@ export default function Settings() {
             <div className="text-xs space-y-1">
               <p className="font-bold uppercase tracking-wider">Note</p>
               <p className="opacity-80">The App ID is also used by the Android app to register devices for push notifications. The REST API Key is used only on the admin panel to send notifications.</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-card w-full p-6 rounded-2xl border border-border shadow-sm space-y-6">
+          <div className="border-b border-border pb-4">
+            <h2 className="text-lg font-black text-foreground">Referral Commission Settings</h2>
+            <p className="text-xs text-muted-foreground">Configure the commission percentage that referrers earn when their invited users purchase a package.</p>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-foreground mb-1 block">Commission Percentage (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+              value={referralCommissionPercentage}
+              onChange={(e) => setReferralCommissionPercentage(e.target.value)}
+              placeholder="10"
+              className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors"
+            />
+            <p className="text-xs text-muted-foreground mt-1">Percentage of the package price that the referrer receives as commission when an invited user makes a purchase. Default: 10%</p>
+          </div>
+
+          <div className="bg-yellow-500/10 border border-yellow-500/20 text-yellow-600 dark:text-yellow-400 p-4 rounded-xl flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold uppercase tracking-wider">How it Works</p>
+              <ul className="opacity-80 space-y-1 list-disc list-inside">
+                <li>When users sign up with a referral code, the referrer's count increases but NO rewards are given yet</li>
+                <li>When the invited user purchases ANY package, the referrer automatically receives the configured commission percentage</li>
+                <li>Commissions are tracked in the referrer's profile as "pending_commissions"</li>
+                <li>You can view all referral activity and commissions in the Referrals page</li>
+              </ul>
             </div>
           </div>
         </div>
