@@ -287,3 +287,212 @@ exports.onSubscriptionUpdate = onDocumentUpdated(
     }
   }
 );
+
+/**
+ * Helper to auto-grant a subscription and activate user profile
+ */
+async function grantSubscription(db, subDocRef, subData) {
+  if (subData.status === 'active') return;
+
+  const now = new Date();
+  let days = subData.duration_days;
+  if (!days) {
+    const key = (subData.plan || '').toLowerCase();
+    if (key.includes('day') || key.includes('siku')) days = 1;
+    else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
+    else if (key.includes('week') || key.includes('wiki')) days = 7;
+    else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
+    else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
+    else days = 30;
+  }
+
+  const expDate = new Date();
+  expDate.setDate(now.getDate() + days);
+
+  await subDocRef.update({
+    status: 'active',
+    starts_at: now.toISOString(),
+    expires_at: expDate.toISOString(),
+    updated_at: FieldValue.serverTimestamp()
+  });
+
+  if (subData.user_id) {
+    await db.doc(`profiles/${subData.user_id}`).set({
+      plan: subData.plan,
+      is_active: true
+    }, { merge: true });
+
+    try {
+      await db.collection('user_notifications').add({
+        user_id: subData.user_id,
+        title: 'Malipo Yamekamilika!',
+        message: 'Kifurushi chako kimewezeshwa kikamilifu. Furahia kutazama vipindi vyote bila kikomo!',
+        read: false,
+        type: 'payment_success',
+        created_at: FieldValue.serverTimestamp()
+      });
+    } catch (notifErr) {
+      logger.warn('Failed to create notification', { error: notifErr.message });
+    }
+  }
+}
+
+/**
+ * snippeApi: Server-side proxy for Snippe payment initiation and status checking.
+ * Solves browser CORS restrictions, prevents exposing API key on frontend,
+ * and automatically grants subscriptions when a check confirms completed payment.
+ */
+exports.snippeApi = onRequest(
+  {
+    timeoutSeconds: 60,
+    memory: '256MiB',
+    region: 'us-central1',
+    cors: true,
+  },
+  async (req, res) => {
+    try {
+      const db = getFirestore();
+      const settingsSnap = await db.doc('settings/general_settings').get();
+      const settingsData = settingsSnap.exists ? settingsSnap.data() : {};
+      const apiKey = (settingsData.snippe_api_key || '').trim() || (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+
+      const path = (req.path || '').replace(/^\/api\/snippe/, '');
+
+      // 1. Webhook endpoint routed via /api/snippe/webhook
+      if (path === '/webhook' || path === '/webhook/') {
+        return handleSnippeWebhookInternal(db, req, res);
+      }
+
+      // 2. Initiate Payment: POST /v1/payments
+      if (req.method === 'POST' && (path === '/v1/payments' || path === '/v1/payments/')) {
+        if (!apiKey) {
+          return res.status(400).json({ status: false, message: 'Snippe API key is not configured in Admin Settings' });
+        }
+
+        const payload = req.body || {};
+        const idempotencyKey = req.headers['idempotency-key'] || `RT_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+        const upstreamRes = await fetch('https://api.snippe.sh/v1/payments', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': `Bearer ${apiKey}`,
+            'Idempotency-Key': idempotencyKey
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await upstreamRes.json();
+        return res.status(upstreamRes.status).json(data);
+      }
+
+      // 3. Status Poll: GET /v1/payments/:reference
+      if (req.method === 'GET' && path.startsWith('/v1/payments/')) {
+        const reference = path.replace('/v1/payments/', '').replace(/^\//, '').trim();
+        if (!reference) {
+          return res.status(400).json({ status: false, message: 'Reference is required' });
+        }
+
+        if (!apiKey) {
+          return res.status(400).json({ status: false, message: 'Snippe API key is not configured in Admin Settings' });
+        }
+
+        const upstreamRes = await fetch(`https://api.snippe.sh/v1/payments/${encodeURIComponent(reference)}`, {
+          method: 'GET',
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+          }
+        });
+
+        const data = await upstreamRes.json();
+        const payStatus = ((data && data.data && data.data.status) || (data && data.status) || '').toLowerCase();
+
+        // Auto-grant if completed
+        if (payStatus === 'completed') {
+          try {
+            const subQuery = await db.collection('subscriptions')
+              .where('snippe_reference', '==', reference)
+              .limit(1)
+              .get();
+
+            if (!subQuery.empty) {
+              const subDoc = subQuery.docs[0];
+              await grantSubscription(db, subDoc.ref, subDoc.data());
+            }
+          } catch (grantErr) {
+            logger.error('Error auto-granting during Snippe status check', { error: grantErr.message });
+          }
+        }
+
+        return res.status(upstreamRes.status).json(data);
+      }
+
+      return res.status(404).json({ status: false, message: `Route not found: ${req.method} ${path}` });
+    } catch (err) {
+      logger.error('Snippe API Proxy Error', { error: err.message });
+      return res.status(500).json({ status: false, error: err.message });
+    }
+  }
+);
+
+/**
+ * Shared webhook processor for Snippe callbacks
+ */
+async function handleSnippeWebhookInternal(db, req, res) {
+  try {
+    const event = req.body || {};
+    logger.info('Received Snippe Webhook event', { body: event });
+
+    const ref = event?.data?.reference || event?.reference;
+    const orderId = event?.data?.metadata?.order_id || event?.metadata?.order_id;
+    const status = (event?.data?.status || event?.status || event?.event || '').toLowerCase();
+
+    if (status.includes('completed') || status === 'payment.completed') {
+      let subDoc = null;
+      if (ref) {
+        const q1 = await db.collection('subscriptions').where('snippe_reference', '==', ref).limit(1).get();
+        if (!q1.empty) subDoc = q1.docs[0];
+      }
+      if (!subDoc && orderId) {
+        const q2 = await db.collection('subscriptions').where('order_id', '==', orderId).limit(1).get();
+        if (!q2.empty) subDoc = q2.docs[0];
+        if (!subDoc) {
+          const directDoc = await db.doc(`subscriptions/${orderId}`).get();
+          if (directDoc.exists) subDoc = directDoc;
+        }
+      }
+
+      if (subDoc) {
+        await grantSubscription(db, subDoc.ref, subDoc.data());
+        logger.info('Auto-granted subscription via Snippe webhook', { subId: subDoc.id });
+      } else {
+        logger.warn('Subscription not found for Snippe webhook', { ref, orderId });
+      }
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (err) {
+    logger.error('Error processing Snippe webhook', { error: err.message });
+    return res.status(500).json({ received: false, error: err.message });
+  }
+}
+
+/**
+ * Dedicated webhook HTTPS trigger for Snippe:
+ * URL: https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook
+ */
+exports.snippeWebhook = onRequest(
+  {
+    timeoutSeconds: 60,
+    memory: '256MiB',
+    region: 'us-central1',
+    cors: true,
+  },
+  async (req, res) => {
+    const db = getFirestore();
+    return handleSnippeWebhookInternal(db, req, res);
+  }
+);
+

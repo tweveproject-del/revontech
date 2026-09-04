@@ -46,6 +46,7 @@
         }
       ],
       "rewrites": [
+        { "source": "/api/snippe/**", "function": "snippeApi" },
         { "source": "**", "destination": "/index.html" }
       ]
     },

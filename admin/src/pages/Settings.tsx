@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/components/ui/use-toast";
-import { Save, AlertCircle, RefreshCw, Upload } from "lucide-react";
+import { Save, AlertCircle, RefreshCw, Upload, Copy, Check } from "lucide-react";
 import { uploadToImgBB } from "@/lib/imgbb";
 
 export default function Settings() {
@@ -19,6 +19,7 @@ export default function Settings() {
   const [sonicpesaSecretKey, setSonicpesaSecretKey] = useState("");
   const [snippeApiKey, setSnippeApiKey] = useState("");
   const [activeGateway, setActiveGateway] = useState("fastlipa");
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
   
   // App Version Control States
   const [versionCode, setVersionCode] = useState<string | number>("");
@@ -190,6 +191,33 @@ export default function Settings() {
                   className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground focus:border-primary outline-none transition-colors font-mono"
                 />
                 <p className="text-xs text-muted-foreground mt-1.5">Weka API Key yako ya Snippe kutoka Dashboard (<a href="https://snippe.sh" target="_blank" rel="noreferrer" className="text-primary underline">https://snippe.sh</a> &rarr; Settings &rarr; API Keys) kuruhusu malipo ya USSD Push ya M-Pesa, Airtel Money, Mixx/Tigo, na Halotel.</p>
+              </div>
+
+              <div className="bg-background/80 border border-primary/20 rounded-xl p-4 space-y-2">
+                <label className="text-xs font-bold text-primary uppercase tracking-wider block">Snippe Webhook URL (Kwa Ajili ya Auto-Grant ya Vifurushi)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value="https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook"
+                    className="w-full bg-card border border-border rounded-lg px-3 py-2 text-xs font-mono text-foreground select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText("https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook");
+                      setCopiedWebhook(true);
+                      setTimeout(() => setCopiedWebhook(false), 2000);
+                    }}
+                    className="flex items-center gap-1 bg-primary text-primary-foreground text-xs font-bold px-3 py-2 rounded-lg hover:opacity-90 transition-opacity whitespace-nowrap"
+                  >
+                    {copiedWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedWebhook ? "Imenakiliwa!" : "Nakili"}
+                  </button>
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Nakili link hii kisha nenda kwenye <strong>Snippe Dashboard</strong> &rarr; <strong>Settings</strong> &rarr; <strong>Webhooks</strong> &rarr; <strong>Add Webhook</strong>, weka link hii na uchague tukio la <code>payment.completed</code> ili mtumiaji akishalipa, kifurushi chake kiwezeshwe moja kwa moja mara moja (Auto-Grant).
+                </p>
               </div>
             </div>
           )}

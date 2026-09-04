@@ -175,7 +175,7 @@ export default function Payment() {
       let sonicPesaOrderId = '';
       let snippeReference = '';
 
-      if (settings.activeGateway === 'snippe' && settings.snippeApiKey) {
+      if (settings.activeGateway === 'snippe') {
         try {
           const intlPhone = cleaned.startsWith('0') ? '255' + cleaned.substring(1) : (cleaned.startsWith('255') ? cleaned : '255' + cleaned);
           const nameParts = (profile?.display_name || user?.displayName || "RevonTech Customer").trim().split(' ');
@@ -186,8 +186,7 @@ export default function Payment() {
           const snippePayload = {
             payment_type: 'mobile',
             details: {
-              amount: Number(selectedPlan.amount),
-              currency: 'TZS'
+              amount: Number(selectedPlan.amount)
             },
             phone_number: intlPhone,
             customer: {
@@ -202,32 +201,49 @@ export default function Payment() {
             }
           };
 
-          const snippeHeaders = {
+          const snippeHeaders: Record<string, string> = {
             'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': `Bearer ${settings.snippeApiKey.trim()}`,
-            'Idempotency-Key': `RT_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`
+            'Accept': 'application/json'
           };
-
-          let res;
-          try {
-            res = await fetch('/api/snippe/v1/payments', {
-              method: 'POST',
-              headers: snippeHeaders,
-              body: JSON.stringify(snippePayload)
-            });
-            if (!res.ok && res.status === 404) {
-              throw new Error('Proxy not found');
-            }
-          } catch {
-            res = await fetch('https://api.snippe.sh/v1/payments', {
-              method: 'POST',
-              headers: snippeHeaders,
-              body: JSON.stringify(snippePayload)
-            });
+          if (settings.snippeApiKey) {
+            snippeHeaders['Authorization'] = `Bearer ${settings.snippeApiKey.trim()}`;
           }
 
-          const apiData = await res.json();
+          let apiData: any = null;
+
+          // 1. Try local/Cloud Function proxy first
+          try {
+            const proxyRes = await fetch('/api/snippe/v1/payments', {
+              method: 'POST',
+              headers: snippeHeaders,
+              body: JSON.stringify(snippePayload)
+            });
+            const cType = proxyRes.headers.get('content-type') || '';
+            if (cType.includes('application/json')) {
+              apiData = await proxyRes.json();
+            }
+          } catch (proxyErr) {
+            console.warn("Snippe proxy initiation failed, trying direct API:", proxyErr);
+          }
+
+          // 2. Direct fallback if proxy returned non-JSON/failed and client has API key
+          if (!apiData && settings.snippeApiKey) {
+            try {
+              const directRes = await fetch('https://api.snippe.sh/v1/payments', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                  'Authorization': `Bearer ${settings.snippeApiKey.trim()}`
+                },
+                body: JSON.stringify(snippePayload)
+              });
+              apiData = await directRes.json();
+            } catch (directErr) {
+              console.error("Direct Snippe call failed:", directErr);
+            }
+          }
+
           console.log("Snippe initiation response:", apiData);
           const ref = apiData?.data?.reference || apiData?.reference;
           if (ref) {
@@ -239,6 +255,8 @@ export default function Payment() {
             });
           } else {
             console.error("Snippe initiation error:", apiData);
+            const msg = apiData?.message || apiData?.error || 'Hitilafu ya kuanzisha malipo ya Snippe. Tafadhali hakikisha namba yako ni sahihi.';
+            setError(msg);
           }
         } catch (apiErr) {
           console.error("Snippe API Error:", apiErr);
@@ -361,32 +379,41 @@ export default function Payment() {
           return;
         }
 
-        if (settings.activeGateway === 'snippe' && settings.snippeApiKey && snippeReference) {
+        if (settings.activeGateway === 'snippe' && (snippeReference || subRef.id)) {
           try {
-            let res;
-            try {
-              res = await fetch(`/api/snippe/v1/payments/${snippeReference}`, {
-                method: 'GET',
-                headers: {
-                  'Accept': 'application/json',
-                  'Authorization': `Bearer ${settings.snippeApiKey.trim()}`
+            let data: any = null;
+
+            if (snippeReference) {
+              // 1. Try proxy first
+              try {
+                const proxyRes = await fetch(`/api/snippe/v1/payments/${encodeURIComponent(snippeReference)}`, {
+                  method: 'GET',
+                  headers: {
+                    'Accept': 'application/json',
+                    ...(settings.snippeApiKey ? { 'Authorization': `Bearer ${settings.snippeApiKey.trim()}` } : {})
+                  }
+                });
+                const cType = proxyRes.headers.get('content-type') || '';
+                if (cType.includes('application/json')) {
+                  data = await proxyRes.json();
                 }
-              });
-              if (!res.ok && res.status === 404) {
-                throw new Error('Proxy not found');
+              } catch { }
+
+              // 2. Direct fallback if proxy returned non-JSON and direct API key exists
+              if (!data && settings.snippeApiKey) {
+                try {
+                  const directRes = await fetch(`https://api.snippe.sh/v1/payments/${encodeURIComponent(snippeReference)}`, {
+                    method: 'GET',
+                    headers: {
+                      'Accept': 'application/json',
+                      'Authorization': `Bearer ${settings.snippeApiKey.trim()}`
+                    }
+                  });
+                  data = await directRes.json();
+                } catch { }
               }
-            } catch {
-              res = await fetch(`https://api.snippe.sh/v1/payments/${snippeReference}`, {
-                method: 'GET',
-                headers: {
-                  'Accept': 'application/json',
-                  'Authorization': `Bearer ${settings.snippeApiKey.trim()}`
-                }
-              });
             }
 
-            const data = await res.json();
-            console.log("Snippe Polling Status Response:", data);
             const payStatus = (data?.data?.status || data?.status || '').toLowerCase();
             console.log("Snippe payment status:", payStatus);
 
@@ -672,8 +699,14 @@ export default function Payment() {
           clearInterval(pollInterval);
           activeInterval.current = null;
           if (unsub) unsub();
+          try {
+            await updateDoc(doc(db, 'profiles', user.uid), {
+              plan: selectedPlan.plan_key,
+              is_active: true
+            });
+          } catch { }
+          await refreshProfile();
           setStep('success');
-          refreshProfile();
         } else if (data?.status === 'failed') {
           clearInterval(pollInterval);
           activeInterval.current = null;

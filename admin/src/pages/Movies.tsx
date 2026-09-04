@@ -548,6 +548,71 @@ export default function AdminMovies() {
     setImportingSlug(null);
   };
 
+  /** Bulk import all visible upstream movies */
+  const [bulkImporting, setBulkImporting] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState({ current: 0, total: 0, imported: 0, failed: 0 });
+  
+  const bulkImportAll = async () => {
+    if (bulkImporting) return;
+    if (!confirm(`Import ALL ${filteredUpstream.length} movies from NetSwahili? This may take several minutes.`)) return;
+    
+    setBulkImporting(true);
+    setBulkProgress({ current: 0, total: filteredUpstream.length, imported: 0, failed: 0 });
+    
+    let imported = 0;
+    let failed = 0;
+    
+    for (let i = 0; i < filteredUpstream.length; i++) {
+      const movie = filteredUpstream[i];
+      setBulkProgress({ current: i + 1, total: filteredUpstream.length, imported, failed });
+      
+      try {
+        const detail = await fetchUpstreamDetail(movie.slug);
+        if (!detail || detail.episodes.length === 0) {
+          failed++;
+          continue;
+        }
+        
+        const isSeries = detail.episodes.length > 1;
+        const payload: Movie = {
+          title: detail.title || movie.title,
+          slug: slugify(movie.title),
+          poster: detail.poster || movie.poster,
+          description: detail.description || '',
+          drive_id: detail.episodes[0].driveId,
+          episodes: detail.episodes,
+          category: isSeries ? 'Series' : movie.type || 'Movie',
+          year: String(new Date().getFullYear()),
+          is_free: false,
+          active: true,
+          sort_order: movies.length + imported + 1,
+          imported_from: movie.slug,
+          created_at: serverTimestamp() as any,
+          updated_at: serverTimestamp() as any,
+        };
+        
+        await addDoc(collection(db, 'movies'), payload);
+        imported++;
+        
+        // Hide after import
+        const next = [...new Set([...hiddenSlugs, movie.slug])];
+        await saveHiddenSlugs(next);
+        setHiddenSlugs(next);
+        
+        // Delay to avoid rate limiting
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      } catch (e) {
+        console.error(`Failed to import ${movie.title}:`, e);
+        failed++;
+      }
+    }
+    
+    await loadMovies();
+    await loadUpstream(true);
+    flash('ok', `Bulk import complete: ${imported} imported, ${failed} failed`);
+    setBulkImporting(false);
+    setBulkProgress({ current: 0, total: 0, imported: 0, failed: 0 });
+  };
   /* ─────── derived ─────── */
   const filteredManual = movies.filter(
     (m) =>
@@ -639,6 +704,26 @@ export default function AdminMovies() {
               className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
             />
           </div>
+          {tab === 'upstream' && filteredUpstream.length > 0 && (
+            <Button
+              onClick={bulkImportAll}
+              disabled={bulkImporting}
+              className="bg-primary text-primary-foreground font-bold text-xs px-3 py-2"
+              title="Import all visible movies to Firestore"
+            >
+              {bulkImporting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  {bulkProgress.current}/{bulkProgress.total}
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4 mr-2" />
+                  Import All
+                </>
+              )}
+            </Button>
+          )}
           <button
             onClick={() => (tab === 'manual' ? loadMovies() : loadUpstream(true))}
             className="p-2.5 bg-card rounded-xl border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
