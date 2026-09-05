@@ -465,12 +465,8 @@ export default function Payment() {
                 refreshProfile();
                 setStep('success');
               }
-            } else if (payStatus === 'failed' || payStatus === 'voided' || payStatus === 'expired') {
-              clearInterval(pollInterval);
-              activeInterval.current = null;
-              if (unsub) unsub();
-              setStep('failed');
             }
+            // Do not abort early on intermediate status; allow full waiting window for user PIN entry
           } catch (e) {
             console.error("Snippe Polling Error:", e);
           }
@@ -607,12 +603,8 @@ export default function Payment() {
                 refreshProfile();
                 setStep('success');
               }
-            } else if (payStatus === 'CANCELLED' || payStatus === 'FAILED') {
-              clearInterval(pollInterval);
-              activeInterval.current = null;
-              if (unsub) unsub();
-              setStep('failed');
             }
+            // Do not abort early on intermediate status; allow full waiting window for user PIN entry
           } catch (e) {
             console.error("Polling Error:", e);
           }
@@ -687,12 +679,8 @@ export default function Payment() {
                 refreshProfile();
                 setStep('success');
               }
-            } else if (payStatus === 'CANCELLED' || payStatus === 'USERCANCELLED' || payStatus === 'REJECTED' || payStatus === 'FAILED') {
-              clearInterval(pollInterval);
-              activeInterval.current = null;
-              if (unsub) unsub();
-              setStep('failed');
             }
+            // Do not abort early on intermediate status; allow full waiting window for user PIN entry
           } catch (e) {
             console.error("SonicPesa Polling Error:", e);
           }

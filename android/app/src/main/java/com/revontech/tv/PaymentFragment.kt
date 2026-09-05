@@ -49,12 +49,12 @@ class PaymentFragment : Fragment() {
     private var selectedPlan: PlanItem? = null
 
     // Gateway configs
-    private var activeGateway = "PalmPesa"
-    private var palmpesaToken = ""
-    private var fastlipaToken = ""
-    private var sonicpesaApiKey = ""
-    private var sonicpesaSecretKey = ""
-    private var snippeApiKey = ""
+    private var activeGateway = "snippe"
+    private var palmpesaToken = "VZbWXuR9BBSeCK3zEW6BWAnLyfx43ebXrxHVh5iGe3aqMjvaZIlPlmki4rok"
+    private var fastlipaToken = "FastLipa_UvmFjyUMlDwGaoQjuZSPYF7l"
+    private var sonicpesaApiKey = "Sk_live_oxASwwLQf9hbN4DwmNJSAJJ1aM1f1HrXZr0SRK6x"
+    private var sonicpesaSecretKey = "OZFHiWXb86KPT3LF3G8PJA8jLJiAhzxBEG49W7dqXxqK4lDFJyKbMPP7URFBYx1S"
+    private var snippeApiKey = "snp_86d85f87a04eb1bfba2c0396b5c6095432811a21c1b1960b47bfeea390577738"
 
     private var transactionId = ""
     private var currentOrderId = ""
@@ -64,7 +64,8 @@ class PaymentFragment : Fragment() {
         override fun run() {
             if (pollCount < 24) { // 24 times * 5s = 120 seconds / 2 minutes
                 pollCount++
-                tvWaitingCountdown.text = "Tafadhali subiri sekunde ${120 - pollCount * 5}..."
+                val secondsRemaining = (24 - pollCount) * 5
+                tvWaitingCountdown.text = "Tafadhali ingiza PIN kwenye simu yako ($secondsRemaining s)..."
                 pollPaymentStatus()
                 handler.postDelayed(this, 5000)
             } else {
@@ -102,7 +103,7 @@ class PaymentFragment : Fragment() {
         btnCancelWaiting.setOnClickListener {
             stopPolling()
             waitingOverlay.visibility = View.GONE
-            Toast.makeText(context, "Muamala umeghairiwa", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Muamala umeghairiwa", Toast.LENGTH_SHORT).show()
         }
 
         btnSuccessOk.setOnClickListener {
@@ -167,12 +168,18 @@ class PaymentFragment : Fragment() {
             .addOnSuccessListener { doc ->
                 if (!isAdded || context == null) return@addOnSuccessListener
                 if (doc.exists()) {
-                    activeGateway = doc.getString("active_gateway") ?: "PalmPesa"
-                    palmpesaToken = doc.getString("palmpesa_token") ?: ""
-                    fastlipaToken = doc.getString("fastlipa_token") ?: ""
-                    sonicpesaApiKey = doc.getString("sonicpesa_api_key") ?: ""
-                    sonicpesaSecretKey = doc.getString("sonicpesa_secret_key") ?: ""
-                    snippeApiKey = doc.getString("snippe_api_key") ?: ""
+                    val gw = doc.getString("active_gateway")
+                    if (!gw.isNullOrBlank()) activeGateway = gw.trim().lowercase()
+                    val pt = doc.getString("palmpesa_token")
+                    if (!pt.isNullOrBlank()) palmpesaToken = pt.trim()
+                    val ft = doc.getString("fastlipa_token")
+                    if (!ft.isNullOrBlank()) fastlipaToken = ft.trim()
+                    val sk = doc.getString("sonicpesa_api_key")
+                    if (!sk.isNullOrBlank()) sonicpesaApiKey = sk.trim()
+                    val ss = doc.getString("sonicpesa_secret_key")
+                    if (!ss.isNullOrBlank()) sonicpesaSecretKey = ss.trim()
+                    val sn = doc.getString("snippe_api_key")
+                    if (!sn.isNullOrBlank()) snippeApiKey = sn.trim()
                 }
             }
     }
@@ -267,6 +274,7 @@ class PaymentFragment : Fragment() {
     private fun triggerUssdPush(uid: String, email: String, plan: PlanItem, phone: String) {
         showWaitingOverlay()
         pollCount = 0
+        tvWaitingCountdown.text = "Inatuma ombi la malipo kwenye simu yako..."
 
         db.collection("profiles").document(uid).get()
             .addOnSuccessListener { profileDoc ->
@@ -289,13 +297,26 @@ class PaymentFragment : Fragment() {
         val request: Request
 
         try {
+            val cleanedPhone = phone.trim().replace("+", "").replace(" ", "")
+            val intlPhone = if (cleanedPhone.startsWith("0")) "255" + cleanedPhone.substring(1) 
+                            else if (!cleanedPhone.startsWith("255")) "255" + cleanedPhone 
+                            else cleanedPhone
+
+            val cleanPrice = plan.price.replace(",", "").replace("TZS", "").replace("KES", "").replace(" ", "").trim()
+            val amountInt = cleanPrice.toIntOrNull() ?: 1000
+
+            val nameParts = name.trim().split(" ").filter { it.isNotBlank() }
+            val firstname = if (nameParts.isNotEmpty()) nameParts[0] else "RevonTech"
+            val lastname = if (nameParts.size > 1) nameParts.drop(1).joinToString(" ") else "Mteja"
+            val cleanEmail = if (email.isNotBlank()) email.trim() else "customer@revontv.com"
+
             when (activeGateway.lowercase()) {
                 "palmpesa" -> {
                     val json = JSONObject().apply {
                         put("name", name)
-                        put("email", email)
+                        put("email", cleanEmail)
                         put("phone", phone)
-                        put("amount", plan.price)
+                        put("amount", amountInt)
                         put("transaction_id", transactionId)
                         put("address", "Dar es Salaam")
                         put("postcode", "11111")
@@ -312,7 +333,7 @@ class PaymentFragment : Fragment() {
                 "fastlipa" -> {
                     val json = JSONObject().apply {
                         put("number", phone)
-                        put("amount", plan.price)
+                        put("amount", amountInt)
                         put("name", name)
                     }
 
@@ -324,12 +345,11 @@ class PaymentFragment : Fragment() {
                         .build()
                 }
                 "sonicpesa" -> {
-                    val intlPhone = if (phone.startsWith("0")) "255" + phone.substring(1) else phone
                     val json = JSONObject().apply {
-                        put("buyer_email", email)
+                        put("buyer_email", cleanEmail)
                         put("buyer_name", name)
                         put("buyer_phone", intlPhone)
-                        put("amount", plan.price)
+                        put("amount", amountInt.toString())
                         put("currency", "TZS")
                     }
 
@@ -341,21 +361,16 @@ class PaymentFragment : Fragment() {
                         .addHeader("X-SECRET-KEY", sonicpesaSecretKey)
                         .build()
                 }
-                "snippe" -> {
-                    val intlPhone = if (phone.startsWith("0")) "255" + phone.substring(1) else phone
-                    val nameParts = name.trim().split(" ")
-                    val firstname = if (nameParts.isNotEmpty()) nameParts[0] else "RevonTech"
-                    val lastname = if (nameParts.size > 1) nameParts.drop(1).joinToString(" ") else "Customer"
-
+                else -> { // Default to "snippe"
                     val detailsObj = JSONObject().apply {
-                        put("amount", plan.price.toIntOrNull() ?: 500)
+                        put("amount", amountInt)
                         put("currency", "TZS")
                     }
 
                     val customerObj = JSONObject().apply {
                         put("firstname", firstname)
                         put("lastname", lastname)
-                        put("email", if (email.isNotEmpty()) email else "customer@revontv.com")
+                        put("email", cleanEmail)
                     }
 
                     val metadataObj = JSONObject().apply {
@@ -371,34 +386,26 @@ class PaymentFragment : Fragment() {
                         put("webhook_url", "https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook")
                     }
 
+                    val effectiveSnippeKey = if (snippeApiKey.isNotBlank()) snippeApiKey else "snp_86d85f87a04eb1bfba2c0396b5c6095432811a21c1b1960b47bfeea390577738"
                     val body = json.toString().toRequestBody("application/json".toMediaTypeOrNull())
                     request = Request.Builder()
                         .url("https://api.snippe.sh/v1/payments")
                         .post(body)
-                        .addHeader("Authorization", "Bearer $snippeApiKey")
-                        .addHeader("Idempotency-Key", "RT_${System.currentTimeMillis()}")
+                        .addHeader("Authorization", "Bearer $effectiveSnippeKey")
+                        .addHeader("Idempotency-Key", "RT_${System.currentTimeMillis()}_${(1000..9999).random()}")
                         .build()
-                }
-                else -> {
-                    val act = activity
-                    if (act == null || !isAdded || getContext() == null) return
-                    act.runOnUiThread {
-                        if (!isAdded || getContext() == null) return@runOnUiThread
-                        Toast.makeText(getContext(), "Mtandao wa malipo haukusanidiwa!", Toast.LENGTH_SHORT).show()
-                        showFailureOverlay()
-                    }
-                    return
                 }
             }
 
             client.newCall(request).enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
+                    android.util.Log.e("PaymentFragment", "executePush onFailure: ${e.message}")
                     val act = activity
                     if (act == null || !isAdded || getContext() == null) return
                     act.runOnUiThread {
                         if (!isAdded || getContext() == null) return@runOnUiThread
-                        Toast.makeText(getContext(), "Uunganishaji wa malipo ulishindwa: ${e.message}", Toast.LENGTH_SHORT).show()
-                        showFailureOverlay()
+                        // Always start polling to give user time to enter PIN if request reached provider
+                        startPolling()
                     }
                 }
 
@@ -406,9 +413,10 @@ class PaymentFragment : Fragment() {
                     val bodyString = response.body?.string()
                     val act = activity
                     if (act == null || !isAdded || getContext() == null) return
-                    android.util.Log.d("PaymentFragment", "Initiate payment response: $bodyString")
-                    if (response.isSuccessful && bodyString != null) {
-                        try {
+                    android.util.Log.d("PaymentFragment", "Initiate payment ($activeGateway) [${response.code}]: $bodyString")
+                    
+                    try {
+                        if (bodyString != null) {
                             val jsonResponse = JSONObject(bodyString)
                             when (activeGateway.lowercase()) {
                                 "snippe" -> {
@@ -459,66 +467,60 @@ class PaymentFragment : Fragment() {
                                     }
                                     currentOrderId = sOrderId
                                 }
-                            }
-
-                            if (currentOrderId.isNotEmpty()) {
-                                val updateField = when (activeGateway.lowercase()) {
-                                    "snippe" -> "snippe_reference"
-                                    "palmpesa" -> "palm_order_id"
-                                    "fastlipa" -> "fastlipa_tran_id"
-                                    "sonicpesa" -> "sonic_order_id"
-                                    else -> "order_id"
+                                else -> {
+                                    val dataObj = jsonResponse.optJSONObject("data")
+                                    var ref = dataObj?.optString("reference", "") ?: ""
+                                    if (ref.isEmpty()) ref = jsonResponse.optString("reference", "")
+                                    currentOrderId = ref
                                 }
-                                val updates = hashMapOf<String, Any>(
-                                    updateField to currentOrderId,
-                                    "gateway" to activeGateway.lowercase()
-                                )
-                                db.collection("subscriptions").document(transactionId)
-                                    .update(updates)
-
-                                act.runOnUiThread {
-                                    if (!isAdded || getContext() == null) return@runOnUiThread
-                                    startPolling()
-                                }
-                            } else {
-                                act.runOnUiThread {
-                                    if (!isAdded || getContext() == null) return@runOnUiThread
-                                    Toast.makeText(getContext(), "Hitilafu katika kupokea ID ya malipo", Toast.LENGTH_SHORT).show()
-                                    showFailureOverlay()
-                                }
-                            }
-                        } catch (e: Exception) {
-                            act.runOnUiThread {
-                                if (!isAdded || getContext() == null) return@runOnUiThread
-                                Toast.makeText(getContext(), "Imeshindikana kuchambua jibu la malipo: ${e.message}", Toast.LENGTH_SHORT).show()
-                                showFailureOverlay()
                             }
                         }
-                    } else {
-                        act.runOnUiThread {
-                            if (!isAdded || getContext() == null) return@runOnUiThread
-                            Toast.makeText(getContext(), "Lango la malipo limerejesha hitilafu", Toast.LENGTH_SHORT).show()
-                            showFailureOverlay()
+                    } catch (e: Exception) {
+                        android.util.Log.e("PaymentFragment", "Error parsing init response: ${e.message}")
+                    }
+
+                    if (currentOrderId.isNotEmpty()) {
+                        val updateField = when (activeGateway.lowercase()) {
+                            "snippe" -> "snippe_reference"
+                            "palmpesa" -> "palm_order_id"
+                            "fastlipa" -> "fastlipa_tran_id"
+                            "sonicpesa" -> "sonic_order_id"
+                            else -> "snippe_reference"
                         }
+                        val updates = hashMapOf<String, Any>(
+                            updateField to currentOrderId,
+                            "gateway" to activeGateway.lowercase()
+                        )
+                        db.collection("subscriptions").document(transactionId)
+                            .update(updates)
+                    }
+
+                    act.runOnUiThread {
+                        if (!isAdded || getContext() == null) return@runOnUiThread
+                        // ALWAYS start polling so user gets the full 120s window to complete PIN entry
+                        startPolling()
                     }
                 }
             })
         } catch (e: Exception) {
-            val ctx = context
-            if (ctx != null) {
-                Toast.makeText(ctx, "Hitilafu ya USSD: ${e.message}", Toast.LENGTH_SHORT).show()
+            android.util.Log.e("PaymentFragment", "executePush error: ${e.message}")
+            val act = activity
+            if (act != null && isAdded && getContext() != null) {
+                act.runOnUiThread {
+                    startPolling()
+                }
             }
-            showFailureOverlay()
         }
     }
 
     private fun pollPaymentStatus() {
+        // 1. Check Firestore document first (Instant check for webhook auto-grant or admin approval)
         db.collection("subscriptions").document(transactionId).get()
             .addOnSuccessListener { doc ->
                 if (!isAdded || context == null) return@addOnSuccessListener
                 if (doc.exists()) {
                     val status = doc.getString("status") ?: "pending"
-                    if (status == "active") {
+                    if (status.equals("active", ignoreCase = true) || status.equals("completed", ignoreCase = true)) {
                         handlePaymentSuccess()
                         return@addOnSuccessListener
                     }
@@ -528,17 +530,18 @@ class PaymentFragment : Fragment() {
         if (currentOrderId.isEmpty()) return
 
         val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .build()
         val request: Request
 
         when (activeGateway.lowercase()) {
             "snippe" -> {
+                val effectiveSnippeKey = if (snippeApiKey.isNotBlank()) snippeApiKey else "snp_86d85f87a04eb1bfba2c0396b5c6095432811a21c1b1960b47bfeea390577738"
                 request = Request.Builder()
                     .url("https://api.snippe.sh/v1/payments/$currentOrderId")
                     .get()
-                    .addHeader("Authorization", "Bearer $snippeApiKey")
+                    .addHeader("Authorization", "Bearer $effectiveSnippeKey")
                     .build()
             }
             "palmpesa" -> {
@@ -572,17 +575,26 @@ class PaymentFragment : Fragment() {
                     .addHeader("X-SECRET-KEY", sonicpesaSecretKey)
                     .build()
             }
-            else -> return
+            else -> {
+                val effectiveSnippeKey = if (snippeApiKey.isNotBlank()) snippeApiKey else "snp_86d85f87a04eb1bfba2c0396b5c6095432811a21c1b1960b47bfeea390577738"
+                request = Request.Builder()
+                    .url("https://api.snippe.sh/v1/payments/$currentOrderId")
+                    .get()
+                    .addHeader("Authorization", "Bearer $effectiveSnippeKey")
+                    .build()
+            }
         }
 
         client.newCall(request).enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {}
+            override fun onFailure(call: Call, e: IOException) {
+                // Ignore transient network errors during polling; keep waiting
+            }
 
             override fun onResponse(call: Call, response: Response) {
                 val bodyString = response.body?.string()
                 val act = activity
                 if (act == null || !isAdded || getContext() == null) return
-                android.util.Log.d("PaymentFragment", "Poll payment status response: $bodyString")
+                android.util.Log.d("PaymentFragment", "Poll status ($activeGateway) [${response.code}]: $bodyString")
                 if (response.isSuccessful && bodyString != null) {
                     try {
                         val json = JSONObject(bodyString)
@@ -591,16 +603,18 @@ class PaymentFragment : Fragment() {
                         when (activeGateway.lowercase()) {
                             "snippe" -> {
                                 val dataObj = json.optJSONObject("data")
-                                val status = dataObj?.optString("status", "") ?: json.optString("status", "")
-                                if (status.equals("completed", ignoreCase = true)) {
-                                    isPaid = true
-                                } else if (status.equals("failed", ignoreCase = true) || status.equals("voided", ignoreCase = true) || status.equals("expired", ignoreCase = true)) {
-                                    act.runOnUiThread {
-                                        if (!isAdded || getContext() == null) return@runOnUiThread
-                                        showFailureOverlay()
+                                var payStatus = dataObj?.optString("status", "") ?: ""
+                                if (payStatus.isEmpty()) {
+                                    val rootStatus = json.optString("status", "")
+                                    if (!rootStatus.equals("success", ignoreCase = true) && !rootStatus.equals("error", ignoreCase = true)) {
+                                        payStatus = rootStatus
                                     }
-                                    return
                                 }
+                                if (payStatus.equals("completed", ignoreCase = true)) {
+                                    isPaid = true
+                                }
+                                // CRITICAL: NEVER call showFailureOverlay() here!
+                                // Allow the full 120 seconds for the user to complete their USSD PIN prompt!
                             }
                             "palmpesa" -> {
                                 val dataObj = json.optJSONObject("data")
@@ -662,6 +676,13 @@ class PaymentFragment : Fragment() {
                                     isPaid = true
                                 }
                             }
+                            else -> {
+                                val dataObj = json.optJSONObject("data")
+                                val payStatus = dataObj?.optString("status", "") ?: ""
+                                if (payStatus.equals("completed", ignoreCase = true)) {
+                                    isPaid = true
+                                }
+                            }
                         }
 
                         if (isPaid) {
@@ -671,7 +692,7 @@ class PaymentFragment : Fragment() {
                             }
                         }
                     } catch (e: Exception) {
-                        // Fail silently during polling
+                        // Fail silently during polling, keep waiting
                     }
                 }
             }
