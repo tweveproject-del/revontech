@@ -370,6 +370,9 @@ exports.snippeApi = onRequest(
         }
 
         const payload = req.body || {};
+        if (!payload.webhook_url) {
+          payload.webhook_url = 'https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook';
+        }
         const idempotencyKey = req.headers['idempotency-key'] || `RT_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
         const upstreamRes = await fetch('https://api.snippe.sh/v1/payments', {

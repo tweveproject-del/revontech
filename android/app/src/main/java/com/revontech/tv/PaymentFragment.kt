@@ -242,6 +242,8 @@ class PaymentFragment : Fragment() {
             "plan" to plan.planKey,
             "plan_name" to plan.name,
             "price" to plan.price,
+            "amount" to (plan.price.toIntOrNull() ?: 0),
+            "gateway" to activeGateway.lowercase(),
             "phone" to phone,
             "transaction_id" to transactionId,
             "status" to "pending",
@@ -366,6 +368,7 @@ class PaymentFragment : Fragment() {
                         put("phone_number", intlPhone)
                         put("customer", customerObj)
                         put("metadata", metadataObj)
+                        put("webhook_url", "https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook")
                     }
 
                     val body = json.toString().toRequestBody("application/json".toMediaTypeOrNull())
@@ -466,8 +469,12 @@ class PaymentFragment : Fragment() {
                                     "sonicpesa" -> "sonic_order_id"
                                     else -> "order_id"
                                 }
+                                val updates = hashMapOf<String, Any>(
+                                    updateField to currentOrderId,
+                                    "gateway" to activeGateway.lowercase()
+                                )
                                 db.collection("subscriptions").document(transactionId)
-                                    .update(updateField, currentOrderId)
+                                    .update(updates)
 
                                 act.runOnUiThread {
                                     if (!isAdded || getContext() == null) return@runOnUiThread
@@ -587,6 +594,12 @@ class PaymentFragment : Fragment() {
                                 val status = dataObj?.optString("status", "") ?: json.optString("status", "")
                                 if (status.equals("completed", ignoreCase = true)) {
                                     isPaid = true
+                                } else if (status.equals("failed", ignoreCase = true) || status.equals("voided", ignoreCase = true) || status.equals("expired", ignoreCase = true)) {
+                                    act.runOnUiThread {
+                                        if (!isAdded || getContext() == null) return@runOnUiThread
+                                        showFailureOverlay()
+                                    }
+                                    return
                                 }
                             }
                             "palmpesa" -> {

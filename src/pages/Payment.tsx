@@ -162,6 +162,7 @@ export default function Payment() {
         amount: selectedPlan.amount,
         phone: cleaned,
         order_id: orderId,
+        gateway: settings.activeGateway || 'fastlipa',
         created_at: serverTimestamp(),
         expires_at: null
       });
@@ -186,9 +187,11 @@ export default function Payment() {
           const snippePayload = {
             payment_type: 'mobile',
             details: {
-              amount: Number(selectedPlan.amount)
+              amount: Number(selectedPlan.amount),
+              currency: 'TZS'
             },
             phone_number: intlPhone,
+            webhook_url: 'https://us-central1-revontech-6c62d.cloudfunctions.net/snippeWebhook',
             customer: {
               firstname,
               lastname,
@@ -287,7 +290,8 @@ export default function Payment() {
             palmPesaOrderId = apiData.order_id;
             console.log("PalmPesa initiated successfully, order_id:", palmPesaOrderId);
             await updateDoc(doc(db, 'subscriptions', subRef.id), {
-              palm_order_id: palmPesaOrderId
+              palm_order_id: palmPesaOrderId,
+              gateway: 'palmpesa'
             });
           } else {
             console.error("PalmPesa initiation error:", apiData);
@@ -316,6 +320,10 @@ export default function Payment() {
           if ((apiData.status === true || apiData.status === 'success' || apiData.success) && extractedTranId) {
             tranID = extractedTranId;
             console.log("FastLipa initiated, polling tranID:", tranID);
+            await updateDoc(doc(db, 'subscriptions', subRef.id), {
+              fastlipa_tran_id: tranID,
+              gateway: 'fastlipa'
+            });
           } else {
             console.error("FastLipa Error:", apiData);
           }
@@ -355,7 +363,8 @@ export default function Payment() {
             sonicPesaOrderId = order_id;
             console.log("SonicPesa initiated successfully, order_id:", sonicPesaOrderId);
             await updateDoc(doc(db, 'subscriptions', subRef.id), {
-              sonic_order_id: sonicPesaOrderId
+              sonic_order_id: sonicPesaOrderId,
+              gateway: 'sonicpesa'
             });
           } else {
             console.error("SonicPesa initiation error:", apiData);

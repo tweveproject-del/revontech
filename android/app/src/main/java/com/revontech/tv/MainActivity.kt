@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var auth: FirebaseAuth
     private lateinit var headerBar: View
     private lateinit var btnLogout: ImageButton
+    private lateinit var btnNotifications: ImageButton
     private lateinit var bottomNavigation: BottomNavigationView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,12 +38,17 @@ class MainActivity : AppCompatActivity() {
 
         headerBar = findViewById(R.id.header_bar)
         btnLogout = findViewById(R.id.btn_logout)
+        btnNotifications = findViewById(R.id.btn_notifications)
         bottomNavigation = findViewById(R.id.bottom_navigation)
 
         btnLogout.setOnClickListener {
             auth.signOut()
             Toast.makeText(this, "Umetoka kwenye akaunti", Toast.LENGTH_SHORT).show()
             checkAuthAndLoadView()
+        }
+
+        btnNotifications.setOnClickListener {
+            loadNotificationsFragment()
         }
 
         setupBottomNavigation()
@@ -165,12 +171,12 @@ class MainActivity : AppCompatActivity() {
                     loadHomeFragment()
                     true
                 }
-                R.id.nav_payment -> {
-                    loadPaymentFragment()
+                R.id.nav_movies -> {
+                    loadMoviesFragment()
                     true
                 }
-                R.id.nav_notifications -> {
-                    loadNotificationsFragment()
+                R.id.nav_payment -> {
+                    loadPaymentFragment()
                     true
                 }
                 R.id.nav_profile -> {
@@ -212,6 +218,12 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun loadMoviesFragment() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragment_container, MoviesFragment())
+            .commit()
+    }
+
     fun loadPaymentFragment() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_container, PaymentFragment())
@@ -247,8 +259,11 @@ class MainActivity : AppCompatActivity() {
                 } else if (currentFragment is AboutFragment) {
                     // Back from About Fragment returns to Profile Fragment
                     bottomNavigation.selectedItemId = R.id.nav_profile
+                } else if (currentFragment is MovieDetailFragment) {
+                    // Back from Movie Detail returns to Movies Fragment
+                    bottomNavigation.selectedItemId = R.id.nav_movies
                 } else {
-                    // If on profile, payment, or notifications, back returns to native homepage
+                    // If on profile, payment, notifications, or movies, back returns to native homepage
                     bottomNavigation.selectedItemId = R.id.nav_home
                 }
             }

@@ -44,6 +44,18 @@
             android:src="@drawable/ic_logout"
             android:contentDescription="Logout"
             android:tint="@color/white" />
+
+        <ImageButton
+            android:id="@+id/btn_notifications"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_toStartOf="@id/btn_logout"
+            android:layout_centerVertical="true"
+            android:layout_marginEnd="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_notifications"
+            android:contentDescription="Notifications"
+            android:tint="@color/white" />
     </RelativeLayout>
 
     <!-- Bottom Navigation Bar -->
