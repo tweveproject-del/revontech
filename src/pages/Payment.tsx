@@ -184,10 +184,15 @@ export default function Payment() {
           const lastname = nameParts.slice(1).join(' ') || 'Customer';
           const email = profile?.email || user?.email || "customer@revontv.com";
 
+          let snippeAmount = Number(selectedPlan.amount);
+          if (snippeAmount < 500) {
+            snippeAmount = 500; // Snippe enforces minimum 500 TZS
+          }
+
           const snippePayload = {
             payment_type: 'mobile',
             details: {
-              amount: Number(selectedPlan.amount),
+              amount: snippeAmount,
               currency: 'TZS'
             },
             phone_number: intlPhone,

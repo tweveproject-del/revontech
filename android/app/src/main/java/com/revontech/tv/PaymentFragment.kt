@@ -303,7 +303,10 @@ class PaymentFragment : Fragment() {
                             else cleanedPhone
 
             val cleanPrice = plan.price.replace(",", "").replace("TZS", "").replace("KES", "").replace(" ", "").trim()
-            val amountInt = cleanPrice.toIntOrNull() ?: 1000
+            var amountInt = cleanPrice.toIntOrNull() ?: 1000
+            if (activeGateway.lowercase() == "snippe" && amountInt < 500) {
+                amountInt = 500 // Snippe enforces minimum 500 TZS for mobile money
+            }
 
             val nameParts = name.trim().split(" ").filter { it.isNotBlank() }
             val firstname = if (nameParts.isNotEmpty()) nameParts[0] else "RevonTech"
@@ -404,8 +407,8 @@ class PaymentFragment : Fragment() {
                     if (act == null || !isAdded || getContext() == null) return
                     act.runOnUiThread {
                         if (!isAdded || getContext() == null) return@runOnUiThread
-                        // Always start polling to give user time to enter PIN if request reached provider
-                        startPolling()
+                        Toast.makeText(getContext(), "Hitilafu ya mtandao: ${e.message}", Toast.LENGTH_LONG).show()
+                        showFailureOverlay()
                     }
                 }
 
@@ -415,18 +418,41 @@ class PaymentFragment : Fragment() {
                     if (act == null || !isAdded || getContext() == null) return
                     android.util.Log.d("PaymentFragment", "Initiate payment ($activeGateway) [${response.code}]: $bodyString")
                     
-                    try {
-                        if (bodyString != null) {
-                            val jsonResponse = JSONObject(bodyString)
-                            when (activeGateway.lowercase()) {
-                                "snippe" -> {
-                                    val dataObj = jsonResponse.optJSONObject("data")
-                                    var ref = dataObj?.optString("reference", "") ?: ""
-                                    if (ref.isEmpty()) {
-                                        ref = jsonResponse.optString("reference", "")
+                    if (!response.isSuccessful || bodyString == null) {
+                        var errorMsg = "Hitilafu ya lango la malipo [${response.code}]"
+                        try {
+                            if (bodyString != null) {
+                                val errJson = JSONObject(bodyString)
+                                val msg = errJson.optString("message", "")
+                                if (msg.isNotEmpty()) {
+                                    errorMsg = if (msg.contains("below minimum", ignoreCase = true)) {
+                                        "Kiwango cha chini cha malipo ya Snippe ni TZS 500"
+                                    } else {
+                                        msg
                                     }
-                                    currentOrderId = ref
                                 }
+                            }
+                        } catch (e: Exception) {}
+
+                        act.runOnUiThread {
+                            if (!isAdded || getContext() == null) return@runOnUiThread
+                            Toast.makeText(getContext(), errorMsg, Toast.LENGTH_LONG).show()
+                            showFailureOverlay()
+                        }
+                        return
+                    }
+
+                    try {
+                        val jsonResponse = JSONObject(bodyString)
+                        when (activeGateway.lowercase()) {
+                            "snippe" -> {
+                                val dataObj = jsonResponse.optJSONObject("data")
+                                var ref = dataObj?.optString("reference", "") ?: ""
+                                if (ref.isEmpty()) {
+                                    ref = jsonResponse.optString("reference", "")
+                                }
+                                currentOrderId = ref
+                            }
                                 "palmpesa" -> {
                                     var pOrderId = jsonResponse.optString("order_id", "")
                                     val pDataObj = jsonResponse.optJSONObject("data")
