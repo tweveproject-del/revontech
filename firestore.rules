@@ -26,7 +26,7 @@ service cloud.firestore {
     // user (used when creditReferrerOnSignup updates the referrer's profile)
     // Note: Cloud Functions bypass these rules and have admin privileges
     function isReferralFieldUpdate() {
-      let allowed = ['referral_count', 'reward_claimed', 'plan', 'is_active', 'pending_commissions'];
+      let allowed = ['referral_count', 'reward_claimed', 'plan', 'is_active', 'pending_commissions', 'referral_reward_days', 'referral_paid_count', 'expires_at', 'referred_buyers'];
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowed);
     }
 

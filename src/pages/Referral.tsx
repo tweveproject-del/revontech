@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import Header from '@/components/Header';
 import {
   Gift, Copy, Check, Users, Share2, Trophy, ChevronLeft,
-  ArrowRight, Star, Zap, Calendar, Clock
+  Star, Zap, Calendar, Clock, CheckCircle2,
+  Crown, Sparkles, ShieldCheck
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -16,27 +17,30 @@ interface ReferralEntry {
   display_name: string | null;
   phone: string | null;
   created_at: any;
+  has_purchased: boolean;
+  purchases_count: number;
+  reward_days_earned: number;
+  plan?: string;
 }
 
 const SITE_URL = 'https://revontechtv.online';
-const REFS_PER_DAY = 3; // every 3 signups = 1 free day
 
-// Reward tiers shown in UI
-const TIERS = [
-  { refs: 3,  days: 1,  icon: Clock,    color: 'text-blue-400',   bg: 'bg-blue-400/10',   border: 'border-blue-400/30' },
-  { refs: 6,  days: 2,  icon: Zap,      color: 'text-primary',    bg: 'bg-primary/10',    border: 'border-primary/30' },
-  { refs: 9,  days: 3,  icon: Star,     color: 'text-yellow-400', bg: 'bg-yellow-400/10', border: 'border-yellow-400/30' },
-  { refs: 12, days: 4,  icon: Calendar, color: 'text-green-400',  bg: 'bg-green-400/10',  border: 'border-green-400/30' },
-  { refs: 15, days: 5,  icon: Trophy,   color: 'text-purple-400', bg: 'bg-purple-400/10', border: 'border-purple-400/30' },
+// Reward milestone tiers based on friend purchases
+const PURCHASE_TIERS = [
+  { purchases: 1,  reward: '+1 - 15 Siku', label: 'Ununuzi wa 1', desc: 'Siku za bure papo hapo kwa kila kifurushi', icon: Zap,      color: 'text-primary',    bg: 'bg-primary/10',    border: 'border-primary/30' },
+  { purchases: 3,  reward: 'Bonasi VIP',   label: 'Ununuzi 3',    desc: 'Ufikiaji wa vipindi vyote vya VIP', icon: Star,     color: 'text-yellow-400', bg: 'bg-yellow-400/10', border: 'border-yellow-400/30' },
+  { purchases: 5,  reward: '+Wiki 1 Bure', label: 'Ununuzi 5',    desc: 'Wiki nzima ya ziada bila malipo',  icon: Trophy,   color: 'text-purple-400', bg: 'bg-purple-400/10', border: 'border-purple-400/30' },
+  { purchases: 10, reward: '+Mwezi 1 Bure',label: 'Ununuzi 10',   desc: 'Mwezi mzima bila kikomo',           icon: Crown,    color: 'text-green-400',  bg: 'bg-green-400/10',  border: 'border-green-400/30' },
 ];
 
 export default function Referral() {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [referrals, setReferrals] = useState<ReferralEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [activating, setActivating] = useState(false);
 
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
@@ -48,16 +52,60 @@ export default function Referral() {
     if (!profile?.referral_code) return;
     setLoading(true);
     try {
+      // 1. Fetch profiles of users who signed up with this referral code
       const q = query(collection(db, 'profiles'), where('referred_by', '==', profile.referral_code));
       const snap = await getDocs(q);
-      const list: ReferralEntry[] = snap.docs.map(d => ({
-        id: d.id,
-        display_name: (d.data() as any).display_name || null,
-        phone: (d.data() as any).phone || null,
-        created_at: (d.data() as any).created_at,
-      }));
-      // Sort newest first
+
+      // 2. Read buyers tracking from profile and referrer's referral subscriptions
+      const buyersMap: Record<string, any> = (profile as any)?.referred_buyers || {};
+
+      // Also check referrer's own referral-reward subscriptions to tally all granted rewards
+      let subRewardMap: Record<string, { count: number; days: number }> = {};
+      try {
+        const subsQ = query(
+          collection(db, 'subscriptions'),
+          where('user_id', '==', user!.uid),
+          where('gateway', '==', 'referral')
+        );
+        const subsSnap = await getDocs(subsQ);
+        subsSnap.forEach(sDoc => {
+          const sData = sDoc.data() as any;
+          const buyerId = sData.buyer_id;
+          if (buyerId) {
+            if (!subRewardMap[buyerId]) subRewardMap[buyerId] = { count: 0, days: 0 };
+            subRewardMap[buyerId].count += 1;
+            subRewardMap[buyerId].days += (sData.duration_days || 1);
+          }
+        });
+      } catch (subErr) {
+        console.warn('Could not load referral subscriptions:', subErr);
+      }
+
+      const list: ReferralEntry[] = snap.docs.map(d => {
+        const pData = d.data() as any;
+        const buyerInfo = buyersMap[d.id];
+        const subInfo = subRewardMap[d.id];
+
+        const purchasesCount = Math.max(buyerInfo?.purchases_count || 0, subInfo?.count || 0);
+        const rewardDays = Math.max(buyerInfo?.reward_days_earned || 0, subInfo?.days || 0);
+        const hasPurchased = purchasesCount > 0 || rewardDays > 0;
+
+        return {
+          id: d.id,
+          display_name: pData.display_name || null,
+          phone: pData.phone || null,
+          created_at: pData.created_at,
+          has_purchased: hasPurchased,
+          purchases_count: purchasesCount,
+          reward_days_earned: rewardDays,
+          plan: buyerInfo?.plan || undefined
+        };
+      });
+
+      // Sort: purchasing friends first, then newest registered
       list.sort((a, b) => {
+        if (a.has_purchased && !b.has_purchased) return -1;
+        if (!a.has_purchased && b.has_purchased) return 1;
         const getMs = (v: any) => {
           if (!v) return 0;
           if (typeof v.toMillis === 'function') return v.toMillis();
@@ -66,6 +114,7 @@ export default function Referral() {
         };
         return getMs(b.created_at) - getMs(a.created_at);
       });
+
       setReferrals(list);
     } catch (e) {
       console.error('Error fetching referrals:', e);
@@ -75,7 +124,7 @@ export default function Referral() {
 
   const shareUrl = profile?.referral_code ? `${SITE_URL}/login?ref=${profile.referral_code}` : '';
   const waText = encodeURIComponent(
-    `🎬 Jiunge na *Revontech TV* — tazama Mpira LIVE, Vipindi na Filamu!\n\nJisajili kupitia kiungo changu:\n${shareUrl}`
+    `🎬 Jiunge na *Revontech TV* — tazama Mpira LIVE, Vipindi na Filamu zote!\n\nJisajili kupitia kiungo hiki:\n${shareUrl}`
   );
 
   const handleCopy = () => {
@@ -87,7 +136,7 @@ export default function Referral() {
   };
 
   const handleShare = () => {
-    const text = `🎬 Jiunge na Revontech TV — tazama Mpira LIVE, Vipindi na Filamu!\n\nJisajili kupitia kiungo changu:\n${shareUrl}`;
+    const text = `🎬 Jiunge na Revontech TV — tazama Mpira LIVE, Vipindi na Filamu zote!\n\nJisajili kupitia kiungo changu:\n${shareUrl}`;
     if (navigator.share) {
       navigator.share({ title: 'Jiunge Revontech TV', text, url: shareUrl }).catch(() => {});
     } else {
@@ -96,17 +145,60 @@ export default function Referral() {
     }
   };
 
-  const referralCount = profile?.referral_count || 0;
-  const rewardDaysEarned = Math.floor(referralCount / REFS_PER_DAY);
-  const rewardDaysClaimed = profile?.reward_claimed || 0;
-  const cycleProgress = referralCount % REFS_PER_DAY;
-  const progressPct = (cycleProgress / REFS_PER_DAY) * 100;
-  const nextTier = TIERS.find(t => t.refs > referralCount);
+  // Stats calculations
+  const totalRegistered = referrals.length;
+  const payingFriendsCount = referrals.filter(r => r.has_purchased).length;
+  const totalPurchasesMade = referrals.reduce((acc, r) => acc + (r.purchases_count || 0), 0);
+  const totalRewardDaysEarned = (profile as any)?.referral_reward_days || referrals.reduce((acc, r) => acc + (r.reward_days_earned || 0), 0);
+
+  // Expiry & active subscription calculation
+  const rawExpiresAt = (profile as any)?.expires_at;
+  const expiryDate = rawExpiresAt
+    ? (typeof rawExpiresAt.toDate === 'function' ? rawExpiresAt.toDate() : new Date(rawExpiresAt))
+    : null;
+  const isSubActive = !!profile?.is_active && expiryDate && expiryDate > new Date();
+  const daysRemaining = expiryDate && isSubActive ? Math.ceil((expiryDate.getTime() - Date.now()) / 86400000) : 0;
+
+  // Next tier calculation
+  const nextTier = PURCHASE_TIERS.find(t => t.purchases > totalPurchasesMade);
+  const progressPct = nextTier 
+    ? Math.min(100, (totalPurchasesMade / nextTier.purchases) * 100) 
+    : 100;
 
   const formatDate = (v: any) => {
     if (!v) return '—';
     const d = typeof v.toDate === 'function' ? v.toDate() : new Date(v);
     return d.toLocaleDateString('sw-TZ', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  // Manual activate button if user has earned reward days but profile is not currently marked active
+  const handleActivateReward = async () => {
+    if (!user || totalRewardDaysEarned <= 0) return;
+    setActivating(true);
+    try {
+      const now = new Date();
+      let baseDate = now;
+      if (expiryDate && expiryDate > now) {
+        baseDate = expiryDate;
+      }
+      const newExp = new Date(baseDate.getTime() + (totalRewardDaysEarned * 24 * 60 * 60 * 1000));
+
+      await updateDoc(doc(db, 'profiles', user.uid), {
+        is_active: true,
+        plan: 'Referral VIP',
+        expires_at: newExp.toISOString()
+      });
+
+      await refreshProfile();
+      toast({
+        title: 'Kifurushi Kimewashwa!',
+        description: `Umepata siku ${totalRewardDaysEarned} za bure za kutazama vipindi vyote.`,
+        className: 'bg-green-500 text-white font-bold'
+      });
+    } catch (e: any) {
+      toast({ title: 'Hitilafu', description: e.message || 'Haikuweza kuwezesha kifurushi.', variant: 'destructive' });
+    }
+    setActivating(false);
   };
 
   if (!user) return null;
@@ -115,99 +207,162 @@ export default function Referral() {
     <div className="min-h-screen bg-background pb-24">
       <Header />
 
-      {/* Page header */}
+      {/* Sticky Top Bar */}
       <div className="sticky top-[61px] z-30 bg-background/95 backdrop-blur-sm border-b border-border px-4 py-3 flex items-center gap-3">
         <button onClick={() => navigate('/profile')} className="p-1.5 rounded-full hover:bg-muted transition-colors text-muted-foreground">
           <ChevronLeft className="w-5 h-5" />
         </button>
         <div>
           <h1 className="text-base font-black text-foreground leading-none">Referral & Earn</h1>
-          <p className="text-[11px] text-muted-foreground mt-0.5">Alika marafiki, pata zawadi za bure</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">Zawadi za bure marafiki wanaponunua vifurushi</p>
         </div>
         <div className="ml-auto flex items-center gap-1.5 bg-primary/10 border border-primary/30 rounded-full px-3 py-1">
-          <Users className="w-3.5 h-3.5 text-primary" />
-          <span className="text-xs font-black text-primary">{referralCount}</span>
+          <Gift className="w-3.5 h-3.5 text-primary" />
+          <span className="text-xs font-black text-primary">+{totalRewardDaysEarned}d Bure</span>
         </div>
       </div>
 
       <div className="px-4 py-5 max-w-lg mx-auto space-y-4">
 
-        {/* ── STATS ROW ── */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-card border border-border rounded-2xl p-3 text-center">
-            <p className="text-2xl font-black text-foreground">{referralCount}</p>
-            <p className="text-[10px] text-muted-foreground font-bold mt-0.5 leading-tight">Waliojisajili</p>
-          </div>
-          <div className="bg-card border border-border rounded-2xl p-3 text-center">
-            <p className="text-2xl font-black text-primary">{rewardDaysEarned}</p>
-            <p className="text-[10px] text-muted-foreground font-bold mt-0.5 leading-tight">Siku Zilizopata</p>
-          </div>
-          <div className="bg-card border border-border rounded-2xl p-3 text-center">
-            <p className="text-2xl font-black text-yellow-400">{rewardDaysClaimed}</p>
-            <p className="text-[10px] text-muted-foreground font-bold mt-0.5 leading-tight">Siku Zilizotumika</p>
+        {/* ── RULE HIGHLIGHT BANNER ── */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-primary/20 via-card to-background border border-primary/40 rounded-3xl p-5 shadow-lg">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none" />
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0 shadow-lg shadow-primary/30">
+              <Gift className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-black text-foreground tracking-tight">
+                Pata Kifurushi cha Bure Rafiki Anaponunua!
+              </h2>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Hupati kifurushi cha bure kwa akaunti za kujiunga bure tu. Unazawadiwa mara tu rafiki yako <strong className="text-primary font-bold">anaponunua kifurushi</strong> chochote. Na kila anaponunua zaidi na zaidi, unaendelea kuongezewa siku za bure!
+              </p>
+            </div>
           </div>
         </div>
 
-        {/* ── PROGRESS TO NEXT REWARD ── */}
+        {/* ── ACTIVE SUBSCRIPTION / REWARD STATUS ── */}
+        <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              isSubActive ? 'bg-green-500/10 text-green-400 border border-green-500/30' : 'bg-muted text-muted-foreground'
+            }`}>
+              {isSubActive ? <ShieldCheck className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-foreground">
+                {isSubActive ? 'Kifurushi Chako Kinafanya Kazi' : 'Kifurushi Hakijawashwa'}
+              </p>
+              <p className="text-[11px] text-muted-foreground truncate">
+                {isSubActive 
+                  ? `Zimebaki siku ${daysRemaining} (inaisha ${formatDate(expiryDate)})` 
+                  : totalRewardDaysEarned > 0 
+                    ? `Una siku ${totalRewardDaysEarned} za zawadi tayari kutumika!`
+                    : 'Alika marafiki wanunue vifurushi ili upate siku za bure.'}
+              </p>
+            </div>
+          </div>
+          {!isSubActive && totalRewardDaysEarned > 0 && (
+            <Button
+              onClick={handleActivateReward}
+              disabled={activating}
+              size="sm"
+              className="bg-primary text-primary-foreground font-black text-xs h-8 px-3 rounded-xl glow-primary"
+            >
+              {activating ? 'Inawasha...' : 'Washa Sasa'}
+            </Button>
+          )}
+        </div>
+
+        {/* ── STATS ROW ── */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="bg-card border border-border rounded-2xl p-3.5 text-center">
+            <p className="text-2xl font-black text-foreground">{totalRegistered}</p>
+            <p className="text-[10px] text-muted-foreground font-bold mt-0.5 leading-tight">Waliojiunga</p>
+            <span className="inline-block mt-1 text-[9px] text-muted-foreground/80 font-medium">Bure</span>
+          </div>
+          <div className="bg-card border border-primary/30 rounded-2xl p-3.5 text-center bg-primary/5">
+            <p className="text-2xl font-black text-primary">{totalPurchasesMade}</p>
+            <p className="text-[10px] text-primary font-bold mt-0.5 leading-tight">Vifurushi Vilivyonunuliwa</p>
+            <span className="inline-block mt-1 text-[9px] text-primary font-bold">{payingFriendsCount} Wateja</span>
+          </div>
+          <div className="bg-card border border-green-500/30 rounded-2xl p-3.5 text-center bg-green-500/5">
+            <p className="text-2xl font-black text-green-400">+{totalRewardDaysEarned}d</p>
+            <p className="text-[10px] text-green-400 font-bold mt-0.5 leading-tight">Siku Zilizopatikana</p>
+            <span className="inline-block mt-1 text-[9px] text-green-500/80 font-medium">Za Bure</span>
+          </div>
+        </div>
+
+        {/* ── PROGRESS TO NEXT MILESTONE ── */}
         <div className="bg-card border border-border rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-black text-foreground uppercase tracking-wider">Maendeleo</p>
+          <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
+              <p className="text-xs font-black text-foreground uppercase tracking-wider">Maendeleo ya Manunuzi</p>
+            </div>
             {nextTier && (
               <p className="text-[10px] text-muted-foreground">
-                Ingia wa <span className="text-primary font-black">{nextTier.refs - referralCount}</span> zaidi → siku {nextTier.days} bure
+                Bado ununuzi <span className="text-primary font-black">{nextTier.purchases - totalPurchasesMade}</span> → {nextTier.reward}
               </p>
             )}
           </div>
           <div className="w-full bg-muted rounded-full h-3 overflow-hidden mb-2">
             <div
               className="h-full bg-primary rounded-full transition-all duration-700 relative overflow-hidden"
-              style={{ width: referralCount === 0 ? '0%' : `${progressPct || 100}%` }}
+              style={{ width: `${progressPct}%` }}
             >
               <div className="absolute inset-0 bg-white/20 animate-pulse rounded-full" />
             </div>
           </div>
           <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-            <span>{cycleProgress}/{REFS_PER_DAY} katika duru hii</span>
-            <span className="text-primary font-black">{cycleProgress === 0 && referralCount > 0 ? '✓ Zawadi imetolewa!' : `${REFS_PER_DAY - cycleProgress} zaidi`}</span>
+            <span>{totalPurchasesMade} ununuzi umefanyika</span>
+            <span className="text-primary font-black">
+              {nextTier ? `Lengo: ${nextTier.purchases} ununuzi` : '✓ Umetimiza ngazi zote za juu!'}
+            </span>
           </div>
         </div>
 
-        {/* ── REWARD TIERS ── */}
+        {/* ── MILESTONE TIERS ── */}
         <div>
-          <p className="text-[10px] font-black text-muted-foreground uppercase tracking-wider mb-2 px-1">Ngazi za Zawadi</p>
-          <div className="grid grid-cols-5 gap-1.5">
-            {TIERS.map(tier => {
+          <p className="text-[10px] font-black text-muted-foreground uppercase tracking-wider mb-2 px-1">Ngazi za Zawadi kwa Manunuzi</p>
+          <div className="grid grid-cols-4 gap-1.5">
+            {PURCHASE_TIERS.map(tier => {
               const Icon = tier.icon;
-              const earned = referralCount >= tier.refs;
+              const earned = totalPurchasesMade >= tier.purchases;
               return (
                 <div
-                  key={tier.refs}
-                  className={`rounded-xl p-2 text-center border transition-all ${
+                  key={tier.purchases}
+                  className={`rounded-2xl p-2.5 text-center border transition-all ${
                     earned
-                      ? `${tier.bg} ${tier.border}`
-                      : 'bg-muted/40 border-border opacity-50'
+                      ? `${tier.bg} ${tier.border} shadow-sm`
+                      : 'bg-muted/40 border-border opacity-60'
                   }`}
                 >
                   <Icon className={`w-4 h-4 mx-auto mb-1 ${earned ? tier.color : 'text-muted-foreground'}`} />
-                  <p className={`text-[9px] font-black leading-none ${earned ? 'text-foreground' : 'text-muted-foreground'}`}>{tier.refs} watu</p>
-                  <p className={`text-[10px] font-black mt-0.5 ${earned ? tier.color : 'text-muted-foreground'}`}>+{tier.days}d</p>
+                  <p className={`text-[10px] font-black leading-none ${earned ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    {tier.label}
+                  </p>
+                  <p className={`text-[9px] font-bold mt-1 ${earned ? tier.color : 'text-muted-foreground'}`}>
+                    {tier.reward}
+                  </p>
                 </div>
               );
             })}
           </div>
         </div>
 
-        {/* ── REFERRAL LINK ── */}
+        {/* ── REFERRAL LINK BOX ── */}
         <div className="bg-card border border-primary/30 rounded-2xl overflow-hidden">
           <div className="bg-primary/10 px-4 py-3 flex items-center gap-2 border-b border-border">
             <Gift className="w-4 h-4 text-primary" />
-            <p className="text-xs font-black text-foreground">Kiungo Chako cha Referral</p>
+            <p className="text-xs font-black text-foreground">Kiungo Chako cha Mwaliko</p>
           </div>
           <div className="p-4 space-y-3">
             {/* URL display */}
             <div className="bg-muted rounded-xl border border-border overflow-hidden">
-              <div className="px-3 py-2 border-b border-border">
-                <p className="text-[9px] text-muted-foreground uppercase tracking-wider font-bold">URL</p>
+              <div className="px-3 py-1.5 border-b border-border">
+                <p className="text-[9px] text-muted-foreground uppercase tracking-wider font-bold">Kiungo cha Kushiriki</p>
               </div>
               <div className="flex items-center">
                 <p className="flex-1 px-3 py-2.5 text-xs font-mono text-primary break-all leading-relaxed">
@@ -232,7 +387,7 @@ export default function Referral() {
             </div>
 
             {/* Share buttons */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 pt-1">
               <a
                 href={`https://wa.me/?text=${waText}`}
                 target="_blank"
@@ -248,7 +403,7 @@ export default function Referral() {
                 onClick={handleShare}
                 className="flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm transition-colors glow-primary"
               >
-                <Share2 className="w-4 h-4" /> Shiriki
+                <Share2 className="w-4 h-4" /> Shiriki Sasa
               </button>
             </div>
           </div>
@@ -257,18 +412,37 @@ export default function Referral() {
         {/* ── HOW IT WORKS ── */}
         <div className="bg-card border border-border rounded-2xl p-4">
           <p className="text-xs font-black text-foreground uppercase tracking-wider mb-3">Jinsi Inavyofanya Kazi</p>
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {[
-              { num: '1', text: 'Nakili kiungo chako na uitumie kwa marafiki wako' },
-              { num: '2', text: 'Rafiki anajisajili kupitia kiungo chako' },
-              { num: '3', text: 'Kila marafiki 3 wanaojisajili = siku 1 ya bure kwako' },
-              { num: '4', text: 'Siku za bure zinaongezwa kiotomatiki kwenye akaunti yako' },
+              { 
+                num: '1', 
+                title: 'Shiriki Kiungo Chako', 
+                text: 'Tuma kiungo chako cha mwaliko kwa marafiki kupitia WhatsApp, SMS au mitandao ya kijamii.' 
+              },
+              { 
+                num: '2', 
+                title: 'Rafiki Anajisajili', 
+                text: 'Rafiki yako anafungua akaunti ya RevonTV kupitia kiungo chako.' 
+              },
+              { 
+                num: '3', 
+                title: 'Rafiki Anaponunua Kifurushi', 
+                text: 'Kujiunga bure hakukupi kifurushi cha bure. Mara tu rafiki anaponunua kifurushi chochote, wewe unapata siku za bure mara moja!' 
+              },
+              { 
+                num: '4', 
+                title: 'Zawadi Kila Anaponunua Tena', 
+                text: 'Kila wakati rafiki yako anaponunua tena vifurushi zaidi, wewe unaendelea kupewa siku za ziada za bure bila kikomo!' 
+              },
             ].map(step => (
               <div key={step.num} className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center text-[10px] font-black text-primary-foreground flex-shrink-0 mt-0.5">
                   {step.num}
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">{step.text}</p>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-black text-foreground">{step.title}</p>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">{step.text}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -276,26 +450,29 @@ export default function Referral() {
 
         {/* ── REFERRED FRIENDS LIST ── */}
         <div>
-          <div className="flex items-center justify-between mb-2 px-1">
-            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">
-              Marafiki Waliojisajili
-            </p>
-            <span className="text-[10px] font-black text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-              {referrals.length}
+          <div className="flex items-center justify-between mb-2.5 px-1">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-muted-foreground" />
+              <p className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">
+                Marafiki Waliojiunga ({referrals.length})
+              </p>
+            </div>
+            <span className="text-[10px] font-black text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              {payingFriendsCount} Walionunua
             </span>
           </div>
 
           {loading ? (
             <div className="space-y-2">
               {[1, 2, 3].map(i => (
-                <div key={i} className="h-12 bg-muted rounded-xl animate-pulse" />
+                <div key={i} className="h-14 bg-muted rounded-2xl animate-pulse" />
               ))}
             </div>
           ) : referrals.length === 0 ? (
             <div className="bg-card border border-border rounded-2xl p-8 text-center">
               <Users className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
-              <p className="text-sm font-bold text-muted-foreground">Bado hakuna marafiki</p>
-              <p className="text-xs text-muted-foreground mt-1">Shiriki kiungo chako ili kuanza kupata zawadi!</p>
+              <p className="text-sm font-bold text-muted-foreground">Bado hakuna marafiki waliojiunga</p>
+              <p className="text-xs text-muted-foreground mt-1">Shiriki kiungo chako ili marafiki wanunue vifurushi na upate siku za bure!</p>
               <button
                 onClick={handleShare}
                 className="mt-4 flex items-center gap-2 mx-auto py-2 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-black glow-primary"
@@ -304,43 +481,67 @@ export default function Referral() {
               </button>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {referrals.map((r, i) => (
                 <div
                   key={r.id}
-                  className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3"
+                  className={`flex items-center gap-3 bg-card border rounded-2xl px-4 py-3 transition-colors ${
+                    r.has_purchased ? 'border-green-500/30 bg-green-500/5' : 'border-border'
+                  }`}
                 >
-                  {/* Number badge */}
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-black flex-shrink-0 ${
-                    i < rewardDaysEarned * REFS_PER_DAY
-                      ? 'bg-primary text-primary-foreground'
+                  {/* Number / Status Icon */}
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black flex-shrink-0 ${
+                    r.has_purchased
+                      ? 'bg-green-500 text-white shadow-sm'
                       : 'bg-muted text-muted-foreground'
                   }`}>
-                    {i + 1}
+                    {r.has_purchased ? '✓' : i + 1}
                   </div>
-                  {/* Info */}
+
+                  {/* Name & Date */}
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-foreground truncate">{r.display_name || 'Mtumiaji'}</p>
-                    <p className="text-[10px] text-muted-foreground">{formatDate(r.created_at)}</p>
+                    <p className="text-sm font-bold text-foreground truncate">
+                      {r.display_name || 'Mteja'}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Alijiunga: {formatDate(r.created_at)}
+                    </p>
                   </div>
-                  {/* Contributed badge */}
-                  {i < rewardDaysEarned * REFS_PER_DAY && (
-                    <div className="flex items-center gap-1 bg-green-500/10 border border-green-500/20 rounded-full px-2 py-0.5 flex-shrink-0">
-                      <div className="w-1.5 h-1.5 rounded-full bg-green-400" />
-                      <span className="text-[9px] font-black text-green-400">Zawadi</span>
+
+                  {/* Purchase Status Badge */}
+                  {r.has_purchased ? (
+                    <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
+                      <div className="flex items-center gap-1 bg-green-500/20 border border-green-500/30 rounded-full px-2.5 py-0.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-green-400" />
+                        <span className="text-[10px] font-black text-green-400">
+                          Amenunua ({r.purchases_count}x)
+                        </span>
+                      </div>
+                      <span className="text-[9px] font-bold text-primary">
+                        +{r.reward_days_earned} siku bure kwako
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 flex-shrink-0">
+                      <Clock className="w-3.5 h-3.5 text-amber-400" />
+                      <span className="text-[9px] font-bold text-amber-400">
+                        Bado hajanunua
+                      </span>
                     </div>
                   )}
                 </div>
               ))}
 
-              {/* Summary footer */}
-              {referralCount > 0 && (
-                <div className="bg-primary/5 border border-primary/20 rounded-xl px-4 py-3 flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">
-                    <span className="text-foreground font-black">{referralCount}</span> walisajili →
-                    umepata <span className="text-primary font-black">{rewardDaysEarned} siku</span> bure
+              {/* Summary message footer */}
+              {referrals.length > 0 && (
+                <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 text-xs text-muted-foreground space-y-1">
+                  <div className="flex items-center justify-between font-bold text-foreground">
+                    <span>Jumla ya Manunuzi: {totalPurchasesMade}</span>
+                    <span className="text-primary font-black">+{totalRewardDaysEarned} Siku Zimepatikana</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Kila rafiki aliyesajiliwa anaponunua au kuongeza kifurushi, mfumo unaongeza siku zako za bure kiotomatiki.
                   </p>
-                  <ArrowRight className="w-4 h-4 text-primary" />
                 </div>
               )}
             </div>

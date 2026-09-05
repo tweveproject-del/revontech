@@ -99,8 +99,160 @@ exports.refreshCdnTokenHttp = onRequest(
 );
 
 /**
- * onSubscriptionCreate: Triggered when a subscription document is created or updated.
- * Credits the referrer with commission when a referred user purchases a package.
+ * Helper: Processes referral rewards when a referred user buys a package.
+ * Inviter gets free subscription days for each package purchase and any future repeat purchases!
+ */
+async function processReferralReward(db, subscriptionId, subscription) {
+  try {
+    // Only process active, paid subscriptions (not free or referral rewards)
+    if (subscription.status !== 'active' || subscription.gateway === 'referral' || !subscription.amount || subscription.amount <= 0) {
+      return;
+    }
+
+    // Check if this subscription has already been credited
+    if (subscription.referral_credited) {
+      logger.info('Referral already credited for this subscription', { subscriptionId });
+      return;
+    }
+
+    const userId = subscription.user_id;
+    if (!userId) return;
+
+    // Get the user's profile to check who referred them
+    const profileDoc = await db.doc(`profiles/${userId}`).get();
+    if (!profileDoc.exists) {
+      logger.info('Profile not found for user', { userId });
+      return;
+    }
+
+    const profileData = profileDoc.data();
+    const referredBy = profileData.referred_by;
+    if (!referredBy) {
+      logger.info('User was not referred by anyone', { userId });
+      return;
+    }
+
+    // Find the referrer by referral_code
+    const referrerQuery = await db.collection('profiles').where('referral_code', '==', referredBy).get();
+    if (referrerQuery.empty) {
+      logger.warn('Referrer not found for code', { referredBy });
+      return;
+    }
+
+    const referrerDoc = referrerQuery.docs[0];
+    const referrerId = referrerDoc.id;
+    const referrerData = referrerDoc.data() || {};
+
+    // Calculate free package days for the inviter based on purchased plan
+    let rewardDays = 1;
+    const planStr = (subscription.plan || '').toLowerCase();
+    if (planStr.includes('miezi 3') || planStr.includes('3 month') || planStr.includes('miezi mitatu')) {
+      rewardDays = 15;
+    } else if (planStr.includes('month') || planStr.includes('mwezi') || planStr.includes('mmoja')) {
+      rewardDays = 7;
+    } else if (planStr.includes('week2') || planStr.includes('wiki mbili') || planStr.includes('week 2') || planStr.includes('week_2')) {
+      rewardDays = 4;
+    } else if (planStr.includes('week') || planStr.includes('wiki')) {
+      rewardDays = 2;
+    } else {
+      rewardDays = 1; // 1 Day plan = 1 Free day
+    }
+
+    // Calculate new expiry date for the referrer (extend if active, or start fresh from now)
+    const now = new Date();
+    let baseDate = now;
+    if (referrerData.expires_at) {
+      const rawExp = referrerData.expires_at;
+      const d = (rawExp && typeof rawExp.toDate === 'function') ? rawExp.toDate() : new Date(rawExp);
+      if (!isNaN(d.getTime()) && d > now) {
+        baseDate = d;
+      }
+    }
+    const newExp = new Date(baseDate.getTime() + (rewardDays * 24 * 60 * 60 * 1000));
+
+    // Calculate commission percentage from settings
+    const settingsDoc = await db.doc('settings/general_settings').get();
+    const commissionPercentage = settingsDoc.exists ? (settingsDoc.data().referral_commission_percentage || 10) : 10;
+    const commissionAmount = (subscription.amount * commissionPercentage) / 100;
+
+    // Track buyer purchase details on referrer profile
+    const existingBuyers = referrerData.referred_buyers || {};
+    const previousBuyerInfo = existingBuyers[userId] || { purchases_count: 0, reward_days_earned: 0 };
+    const updatedBuyerInfo = {
+      purchases_count: (previousBuyerInfo.purchases_count || 0) + 1,
+      reward_days_earned: (previousBuyerInfo.reward_days_earned || 0) + rewardDays,
+      last_purchased_at: now.toISOString(),
+      display_name: profileData.display_name || 'Mteja',
+      phone: profileData.phone || null,
+      plan: subscription.plan || 'Kifurushi'
+    };
+
+    // 1. Update referrer profile: activate subscription, extend expiry, and add reward days
+    await db.doc(`profiles/${referrerId}`).set({
+      plan: 'Referral VIP',
+      is_active: true,
+      expires_at: newExp.toISOString(),
+      referral_reward_days: FieldValue.increment(rewardDays),
+      referral_paid_count: FieldValue.increment(1),
+      pending_commissions: FieldValue.increment(commissionAmount),
+      referred_buyers: {
+        ...existingBuyers,
+        [userId]: updatedBuyerInfo
+      }
+    }, { merge: true });
+
+    // 2. Add an active referral reward subscription record for the referrer
+    await db.collection('subscriptions').add({
+      user_id: referrerId,
+      plan: 'Referral VIP',
+      amount: 0,
+      duration_days: rewardDays,
+      gateway: 'referral',
+      status: 'active',
+      starts_at: now.toISOString(),
+      expires_at: newExp.toISOString(),
+      created_at: FieldValue.serverTimestamp(),
+      buyer_id: userId,
+      buyer_subscription_id: subscriptionId,
+      notes: `Zawadi ya mwaliko kutoka kwa ${profileData.display_name || 'rafiki'}`
+    });
+
+    // 3. Mark buyer's subscription as credited so it is never double-rewarded
+    await db.doc(`subscriptions/${subscriptionId}`).update({
+      referral_credited: true,
+      referral_reward_days: rewardDays,
+      referral_commission_amount: commissionAmount,
+      referral_commission_percentage: commissionPercentage,
+    });
+
+    // 4. Send in-app notification to the referrer
+    try {
+      await db.collection('user_notifications').add({
+        user_id: referrerId,
+        title: 'Hongera! Umepata Kifurushi cha Bure! 🎉',
+        message: `Rafiki yako ${profileData.display_name || ''} amenunua kifurushi (${subscription.plan || 'Kifurushi'}). Akaunti yako imeongezewa siku ${rewardDays} za bure za kutazama vipindi vyote!`,
+        read: false,
+        type: 'referral_reward',
+        created_at: FieldValue.serverTimestamp()
+      });
+    } catch (notifErr) {
+      logger.warn('Failed to create referral notification', { error: notifErr.message });
+    }
+
+    logger.info('Referral reward processed successfully', {
+      referrerId,
+      userId,
+      rewardDays,
+      newExpiresAt: newExp.toISOString()
+    });
+
+  } catch (error) {
+    logger.error('Error processing referral reward', { error: error.message });
+  }
+}
+
+/**
+ * onSubscriptionCreate: Triggered when a subscription document is created.
  */
 exports.onSubscriptionCreate = onDocumentCreated(
   {
@@ -108,92 +260,14 @@ exports.onSubscriptionCreate = onDocumentCreated(
     region: 'us-central1',
   },
   async (event) => {
-    try {
-      const subscription = event.data.data();
-      const subscriptionId = event.params.subscriptionId;
-
-      // Only process active, paid subscriptions (not referral rewards)
-      if (subscription.status !== 'active' || subscription.gateway === 'referral' || !subscription.amount || subscription.amount <= 0) {
-        return;
-      }
-
-      const userId = subscription.user_id;
-      const db = getFirestore();
-
-      // Get the user's profile to check if they were referred
-      const profileDoc = await db.doc(`profiles/${userId}`).get();
-      if (!profileDoc.exists) {
-        logger.info('Profile not found for user', { userId });
-        return;
-      }
-
-      const profileData = profileDoc.data();
-      const referredBy = profileData.referred_by;
-
-      if (!referredBy) {
-        logger.info('User was not referred by anyone', { userId });
-        return;
-      }
-
-      // Check if this subscription has already been credited
-      if (subscription.referral_credited) {
-        logger.info('Referral already credited for this subscription', { subscriptionId });
-        return;
-      }
-
-      // Get the referrer's profile
-      const referrerQuery = await db.collection('profiles').where('referral_code', '==', referredBy).get();
-      if (referrerQuery.empty) {
-        logger.warn('Referrer not found for code', { referredBy });
-        return;
-      }
-
-      const referrerDoc = referrerQuery.docs[0];
-      const referrerId = referrerDoc.id;
-      const referrerData = referrerDoc.data();
-
-      // Get commission percentage from settings (default 10%)
-      const settingsDoc = await db.doc('settings/general_settings').get();
-      const commissionPercentage = settingsDoc.exists ? (settingsDoc.data().referral_commission_percentage || 10) : 10;
-
-      // Calculate commission amount
-      const commissionAmount = (subscription.amount * commissionPercentage) / 100;
-
-      logger.info('Processing referral commission', {
-        referrerId,
-        userId,
-        amount: subscription.amount,
-        commission: commissionAmount,
-        percentage: commissionPercentage,
-      });
-
-      // Update referrer's pending commissions
-      await db.doc(`profiles/${referrerId}`).update({
-        pending_commissions: FieldValue.increment(commissionAmount),
-      });
-
-      // Mark subscription as credited
-      await db.doc(`subscriptions/${subscriptionId}`).update({
-        referral_credited: true,
-        referral_commission_amount: commissionAmount,
-        referral_commission_percentage: commissionPercentage,
-      });
-
-      logger.info('Referral commission credited successfully', {
-        referrerId,
-        userId,
-        commissionAmount,
-      });
-
-    } catch (error) {
-      logger.error('Error processing referral commission', { error: error.message });
-    }
+    const subscription = event.data.data();
+    const subscriptionId = event.params.subscriptionId;
+    await processReferralReward(getFirestore(), subscriptionId, subscription);
   }
 );
 
 /**
  * onSubscriptionUpdate: Triggered when a subscription is updated to active status.
- * This handles cases where subscription status changes from pending to active.
  */
 exports.onSubscriptionUpdate = onDocumentUpdated(
   {
@@ -201,89 +275,13 @@ exports.onSubscriptionUpdate = onDocumentUpdated(
     region: 'us-central1',
   },
   async (event) => {
-    try {
-      const beforeData = event.data.before.data();
-      const afterData = event.data.after.data();
-      const subscriptionId = event.params.subscriptionId;
+    const beforeData = event.data.before.data();
+    const afterData = event.data.after.data();
+    const subscriptionId = event.params.subscriptionId;
 
-      // Only process if status changed to active
-      if (beforeData.status === 'active' || afterData.status !== 'active') {
-        return;
-      }
-
-      // Only process paid subscriptions (not referral rewards)
-      if (afterData.gateway === 'referral' || !afterData.amount || afterData.amount <= 0) {
-        return;
-      }
-
-      // Check if already credited
-      if (afterData.referral_credited) {
-        return;
-      }
-
-      const userId = afterData.user_id;
-      const db = getFirestore();
-
-      // Get the user's profile to check if they were referred
-      const profileDoc = await db.doc(`profiles/${userId}`).get();
-      if (!profileDoc.exists) {
-        logger.info('Profile not found for user', { userId });
-        return;
-      }
-
-      const profileData = profileDoc.data();
-      const referredBy = profileData.referred_by;
-
-      if (!referredBy) {
-        logger.info('User was not referred by anyone', { userId });
-        return;
-      }
-
-      // Get the referrer's profile
-      const referrerQuery = await db.collection('profiles').where('referral_code', '==', referredBy).get();
-      if (referrerQuery.empty) {
-        logger.warn('Referrer not found for code', { referredBy });
-        return;
-      }
-
-      const referrerDoc = referrerQuery.docs[0];
-      const referrerId = referrerDoc.id;
-
-      // Get commission percentage from settings (default 10%)
-      const settingsDoc = await db.doc('settings/general_settings').get();
-      const commissionPercentage = settingsDoc.exists ? (settingsDoc.data().referral_commission_percentage || 10) : 10;
-
-      // Calculate commission amount
-      const commissionAmount = (afterData.amount * commissionPercentage) / 100;
-
-      logger.info('Processing referral commission on status update', {
-        referrerId,
-        userId,
-        amount: afterData.amount,
-        commission: commissionAmount,
-        percentage: commissionPercentage,
-      });
-
-      // Update referrer's pending commissions
-      await db.doc(`profiles/${referrerId}`).update({
-        pending_commissions: FieldValue.increment(commissionAmount),
-      });
-
-      // Mark subscription as credited
-      await db.doc(`subscriptions/${subscriptionId}`).update({
-        referral_credited: true,
-        referral_commission_amount: commissionAmount,
-        referral_commission_percentage: commissionPercentage,
-      });
-
-      logger.info('Referral commission credited successfully on update', {
-        referrerId,
-        userId,
-        commissionAmount,
-      });
-
-    } catch (error) {
-      logger.error('Error processing referral commission on update', { error: error.message });
+    // Only process if status transitioned to active
+    if (beforeData.status !== 'active' && afterData.status === 'active') {
+      await processReferralReward(getFirestore(), subscriptionId, afterData);
     }
   }
 );

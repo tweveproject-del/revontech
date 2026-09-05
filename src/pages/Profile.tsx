@@ -115,9 +115,8 @@ export default function Profile() {
 
   // Referral banner data
   const referralCount = profile?.referral_count || 0;
-  const rewardDaysEarned = Math.floor(referralCount / 3);
-  const cycleProgress = referralCount % 3;
-  const progressPct = (cycleProgress / 3) * 100;
+  const referralPaidCount = (profile as any)?.referral_paid_count || 0;
+  const rewardDaysEarned = (profile as any)?.referral_reward_days || 0;
   const shareUrl = profile?.referral_code ? `${SITE_URL}/login?ref=${profile.referral_code}` : '';
 
   if (!user) return (
@@ -229,26 +228,20 @@ export default function Profile() {
             <div className="grid grid-cols-3 divide-x divide-border bg-card/60">
               <div className="text-center py-3 px-2">
                 <p className="text-xl font-black text-foreground">{referralCount}</p>
-                <p className="text-[9px] text-muted-foreground font-bold mt-0.5">Waliojisajili</p>
+                <p className="text-[9px] text-muted-foreground font-bold mt-0.5">Waliojiunga</p>
               </div>
               <div className="text-center py-3 px-2">
-                <p className="text-xl font-black text-primary">{rewardDaysEarned}</p>
-                <p className="text-[9px] text-muted-foreground font-bold mt-0.5">Siku Earned</p>
+                <p className="text-xl font-black text-primary">{referralPaidCount}</p>
+                <p className="text-[9px] text-muted-foreground font-bold mt-0.5">Walionunua</p>
               </div>
               <div className="text-center py-3 px-2">
-                <p className="text-xl font-black text-yellow-400">{3 - cycleProgress}</p>
-                <p className="text-[9px] text-muted-foreground font-bold mt-0.5">Mpaka Ijayo</p>
+                <p className="text-xl font-black text-green-400">+{rewardDaysEarned}d</p>
+                <p className="text-[9px] text-muted-foreground font-bold mt-0.5">Siku Bure</p>
               </div>
             </div>
 
-            {/* Progress bar + URL */}
+            {/* URL */}
             <div className="px-4 pb-3 pt-2 bg-card/60 border-t border-border">
-              <div className="w-full bg-muted rounded-full h-2 mb-2 overflow-hidden">
-                <div
-                  className="h-full bg-primary rounded-full transition-all duration-700"
-                  style={{ width: referralCount === 0 ? '0%' : `${progressPct || 100}%` }}
-                />
-              </div>
               <div className="flex items-center gap-2">
                 <p className="text-[10px] font-mono text-muted-foreground truncate flex-1">{shareUrl}</p>
                 <button

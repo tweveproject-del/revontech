@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { collection, query, getDocs, addDoc, serverTimestamp, doc, onSnapshot, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, getDocs, addDoc, serverTimestamp, doc, onSnapshot, getDoc, updateDoc, where, increment } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import Header from '@/components/Header';
 import { Check, Zap, Crown, Calendar, Clock, Loader2, Phone, Star, Lock, AlertTriangle } from 'lucide-react';
@@ -32,7 +32,94 @@ interface DBPlan {
 
 type Step = 'select' | 'phone' | 'waiting' | 'success' | 'failed';
 
-/** Referral crediting now happens at signup time in AuthContext.signUp — not at payment time. */
+/**
+ * Helper: Rewards the referrer with free package days when an invited user purchases a package.
+ * Inviter receives free days on every package purchase (initial + repeat purchases)!
+ */
+async function creditReferrerOnClientPurchase(buyerUid: string, buyerName: string, planKey: string, subId: string) {
+  try {
+    const buyerDoc = await getDoc(doc(db, 'profiles', buyerUid));
+    if (!buyerDoc.exists()) return;
+    const referredBy = buyerDoc.data()?.referred_by;
+    if (!referredBy) return;
+
+    const refQ = query(collection(db, 'profiles'), where('referral_code', '==', referredBy));
+    const refSnap = await getDocs(refQ);
+    if (refSnap.empty) return;
+
+    const refDoc = refSnap.docs[0];
+    const referrerId = refDoc.id;
+    const refData = refDoc.data() || {};
+
+    let rewardDays = 1;
+    const pk = (planKey || '').toLowerCase();
+    if (pk.includes('miezi 3') || pk.includes('3 month') || pk.includes('miezi mitatu')) rewardDays = 15;
+    else if (pk.includes('month') || pk.includes('mwezi') || pk.includes('mmoja')) rewardDays = 7;
+    else if (pk.includes('week2') || pk.includes('wiki mbili') || pk.includes('week 2') || pk.includes('week_2')) rewardDays = 4;
+    else if (pk.includes('week') || pk.includes('wiki')) rewardDays = 2;
+    else rewardDays = 1;
+
+    const now = new Date();
+    let baseDate = now;
+    if (refData.expires_at) {
+      const raw = refData.expires_at;
+      const d = (raw && typeof raw.toDate === 'function') ? raw.toDate() : new Date(raw);
+      if (!isNaN(d.getTime()) && d > now) {
+        baseDate = d;
+      }
+    }
+    const newExp = new Date(baseDate.getTime() + (rewardDays * 24 * 60 * 60 * 1000));
+
+    const existingBuyers = refData.referred_buyers || {};
+    const prev = existingBuyers[buyerUid] || { purchases_count: 0, reward_days_earned: 0 };
+    const updatedBuyer = {
+      purchases_count: (prev.purchases_count || 0) + 1,
+      reward_days_earned: (prev.reward_days_earned || 0) + rewardDays,
+      last_purchased_at: now.toISOString(),
+      display_name: buyerName || 'Mteja',
+      plan: planKey
+    };
+
+    await updateDoc(doc(db, 'profiles', referrerId), {
+      plan: 'Referral VIP',
+      is_active: true,
+      expires_at: newExp.toISOString(),
+      referral_reward_days: increment(rewardDays),
+      referral_paid_count: increment(1),
+      referred_buyers: {
+        ...existingBuyers,
+        [buyerUid]: updatedBuyer
+      }
+    });
+
+    await addDoc(collection(db, 'subscriptions'), {
+      user_id: referrerId,
+      plan: 'Referral VIP',
+      amount: 0,
+      duration_days: rewardDays,
+      gateway: 'referral',
+      status: 'active',
+      starts_at: now.toISOString(),
+      expires_at: newExp.toISOString(),
+      created_at: serverTimestamp(),
+      buyer_id: buyerUid,
+      buyer_subscription_id: subId,
+      notes: `Zawadi ya mwaliko kutoka kwa ${buyerName || 'rafiki'}`
+    });
+
+    // Notify referrer
+    await addDoc(collection(db, 'user_notifications'), {
+      user_id: referrerId,
+      title: 'Hongera! Umepata Kifurushi cha Bure! 🎉',
+      message: `Rafiki yako ${buyerName || ''} amenunua kifurushi (${planKey}). Akaunti yako imeongezewa siku ${rewardDays} za bure za kutazama vipindi vyote!`,
+      read: false,
+      type: 'referral_reward',
+      created_at: serverTimestamp()
+    });
+  } catch (err) {
+    console.error("Error crediting referrer on client purchase:", err);
+  }
+}
 
 export default function Payment() {
   const navigate = useNavigate();
@@ -57,6 +144,48 @@ export default function Payment() {
     snippeApiKey: '',
     activeGateway: 'fastlipa'
   });
+
+  const grantPaidSubscription = async (subId: string, plan: DBPlan) => {
+    if (!user) return;
+    const now = new Date();
+    const expDate = new Date();
+    let days = plan.duration_days;
+    
+    if (!days) {
+      const key = (plan.plan_key || '').toLowerCase();
+      if (key.includes('day') || key.includes('siku')) days = 1;
+      else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
+      else if (key.includes('week') || key.includes('wiki')) days = 7;
+      else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
+      else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
+      else days = 30;
+    }
+    
+    expDate.setDate(now.getDate() + days);
+
+    try {
+      await updateDoc(doc(db, 'subscriptions', subId), { 
+        status: 'active',
+        starts_at: now.toISOString(),
+        expires_at: expDate.toISOString()
+      });
+
+      await updateDoc(doc(db, 'profiles', user.uid), {
+        plan: plan.plan_key,
+        is_active: true
+      });
+
+      // Reward referrer with free package days immediately
+      creditReferrerOnClientPurchase(user.uid, profile?.display_name || '', plan.plan_key, subId);
+
+      await refreshProfile();
+      setStep('success');
+    } catch (writeErr) {
+      console.error("Error granting premium plan:", writeErr);
+      refreshProfile();
+      setStep('success');
+    }
+  };
 
   useEffect(() => {
     const fetchPlansAndSettings = async () => {
@@ -436,40 +565,7 @@ export default function Payment() {
               activeInterval.current = null;
               if (unsub) unsub();
 
-              const now = new Date();
-              const expDate = new Date();
-              let days = selectedPlan.duration_days;
-              
-              if (!days) {
-                const key = (selectedPlan.plan_key || '').toLowerCase();
-                if (key.includes('day') || key.includes('siku')) days = 1;
-                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
-                else if (key.includes('week') || key.includes('wiki')) days = 7;
-                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
-                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
-                else days = 30;
-              }
-              
-              expDate.setDate(now.getDate() + days);
-
-              try {
-                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
-                  status: 'active',
-                  starts_at: now.toISOString(),
-                  expires_at: expDate.toISOString()
-                });
-
-                await updateDoc(doc(db, 'profiles', user.uid), {
-                  plan: selectedPlan.plan_key,
-                  is_active: true
-                });
-                await refreshProfile();
-                setStep('success');
-              } catch (writeErr) {
-                console.error("Error granting premium plan:", writeErr);
-                refreshProfile();
-                setStep('success');
-              }
+              await grantPaidSubscription(subRef.id, selectedPlan);
             }
             // Do not abort early on intermediate status; allow full waiting window for user PIN entry
           } catch (e) {
@@ -502,45 +598,7 @@ export default function Payment() {
               activeInterval.current = null;
               if (unsub) unsub();
 
-              const now = new Date();
-              const expDate = new Date();
-              let days = selectedPlan.duration_days;
-              
-              if (!days) {
-                // Smart Swahili & English plan key parsing fallback if duration_days is missing
-                const key = (selectedPlan.plan_key || '').toLowerCase();
-                if (key.includes('day') || key.includes('siku')) days = 1;
-                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
-                else if (key.includes('week') || key.includes('wiki')) days = 7;
-                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
-                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
-                else days = 30; // default
-              }
-              
-              expDate.setDate(now.getDate() + days);
-
-              try {
-                // Await both database writes to confirm completion
-                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
-                  status: 'active',
-                  starts_at: now.toISOString(),
-                  expires_at: expDate.toISOString()
-                });
-
-                await updateDoc(doc(db, 'profiles', user.uid), {
-                  plan: selectedPlan.plan_key,
-                  is_active: true
-                });// Refresh profile with new premium data
-                await refreshProfile();
-                
-                // Show success screen
-                setStep('success');
-              } catch (writeErr) {
-                console.error("Error granting premium plan:", writeErr);
-                // Fallback to still transition UI
-                refreshProfile();
-                setStep('success');
-              }
+              await grantPaidSubscription(subRef.id, selectedPlan);
             } else if (payStatus === 'CANCELLED' || payStatus === 'FAILED') {
               clearInterval(pollInterval);
               activeInterval.current = null;
@@ -569,45 +627,7 @@ export default function Payment() {
               activeInterval.current = null;
               if (unsub) unsub();
 
-              const now = new Date();
-              const expDate = new Date();
-              let days = selectedPlan.duration_days;
-              
-              if (!days) {
-                // Smart Swahili & English plan key parsing fallback if duration_days is missing
-                const key = (selectedPlan.plan_key || '').toLowerCase();
-                if (key.includes('day') || key.includes('siku')) days = 1;
-                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
-                else if (key.includes('week') || key.includes('wiki')) days = 7;
-                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
-                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
-                else days = 30; // default
-              }
-              
-              expDate.setDate(now.getDate() + days);
-
-              try {
-                // Await both database writes to confirm completion
-                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
-                  status: 'active',
-                  starts_at: now.toISOString(),
-                  expires_at: expDate.toISOString()
-                });
-
-                await updateDoc(doc(db, 'profiles', user.uid), {
-                  plan: selectedPlan.plan_key,
-                  is_active: true
-                });// Refresh profile with new premium data
-                await refreshProfile();
-                
-                // Show success screen
-                setStep('success');
-              } catch (writeErr) {
-                console.error("Error granting premium plan:", writeErr);
-                // Fallback to still transition UI
-                refreshProfile();
-                setStep('success');
-              }
+              await grantPaidSubscription(subRef.id, selectedPlan);
             }
             // Do not abort early on intermediate status; allow full waiting window for user PIN entry
           } catch (e) {
@@ -645,45 +665,7 @@ export default function Payment() {
               activeInterval.current = null;
               if (unsub) unsub();
 
-              const now = new Date();
-              const expDate = new Date();
-              let days = selectedPlan.duration_days;
-              
-              if (!days) {
-                // Smart Swahili & English plan key parsing fallback if duration_days is missing
-                const key = (selectedPlan.plan_key || '').toLowerCase();
-                if (key.includes('day') || key.includes('siku')) days = 1;
-                else if (key.includes('week2') || key.includes('wiki mbili') || key.includes('week 2') || key.includes('week_2')) days = 14;
-                else if (key.includes('week') || key.includes('wiki')) days = 7;
-                else if (key.includes('month') || key.includes('mwezi') || key.includes('mmoja')) days = 30;
-                else if (key.includes('miezi 3') || key.includes('miezi mitatu') || key.includes('3 months')) days = 90;
-                else days = 30; // default
-              }
-              
-              expDate.setDate(now.getDate() + days);
-
-              try {
-                // Await both database writes to confirm completion
-                await updateDoc(doc(db, 'subscriptions', subRef.id), { 
-                  status: 'active',
-                  starts_at: now.toISOString(),
-                  expires_at: expDate.toISOString()
-                });
-
-                await updateDoc(doc(db, 'profiles', user.uid), {
-                  plan: selectedPlan.plan_key,
-                  is_active: true
-                });// Refresh profile with new premium data
-                await refreshProfile();
-                
-                // Show success screen
-                setStep('success');
-              } catch (writeErr) {
-                console.error("Error granting premium plan:", writeErr);
-                // Fallback to still transition UI
-                refreshProfile();
-                setStep('success');
-              }
+              await grantPaidSubscription(subRef.id, selectedPlan);
             }
             // Do not abort early on intermediate status; allow full waiting window for user PIN entry
           } catch (e) {
