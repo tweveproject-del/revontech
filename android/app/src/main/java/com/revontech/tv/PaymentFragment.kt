@@ -500,7 +500,6 @@ class PaymentFragment : Fragment() {
                                     currentOrderId = ref
                                 }
                             }
-                        }
                     } catch (e: Exception) {
                         android.util.Log.e("PaymentFragment", "Error parsing init response: ${e.message}")
                     }
