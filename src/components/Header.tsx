@@ -47,6 +47,7 @@ interface HeaderSettings {
   youtube_url?: string;
   instagram_url?: string;
   tiktok_url?: string;
+  movies_enabled?: boolean;
 }
 
 export default function Header() {
@@ -327,7 +328,7 @@ export default function Header() {
               <nav className="space-y-1 px-3">
                 {[
                   { to: '/', icon: Home, label: t('home') },
-                  { to: '/movies', icon: Film, label: t('movies') },
+                  ...(settings?.movies_enabled !== false ? [{ to: '/movies', icon: Film, label: t('movies') }] : []),
                   { to: '/notifications', icon: Bell, label: t('notifications') },
                   { to: '/payment', icon: CreditCard, label: t('pay') },
                   { to: '/profile', icon: User, label: t('profile') },

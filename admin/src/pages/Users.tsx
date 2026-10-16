@@ -117,7 +117,8 @@ export default function AdminUsers() {
   };
   
   const deleteUser = async (p: Profile) => {
-    if (!window.confirm(`JE, UNA UHAKIKA? Data za mtumiaji huyu zitafutwa. Kumbuka kufuta akaunti yake pia kwenye Firebase Auth Console.`)) {
+    const targetName = p.display_name || p.phone || 'mtumiaji huyu';
+    if (!window.confirm(`FUTA MTUMIAJI: Una uhakika unataka kumfuta kabisa "${targetName}"? Data na vifurushi vyake vyote vitaondolewa Firestore.`)) {
       return;
     }
     
@@ -241,15 +242,26 @@ export default function AdminUsers() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex flex-col items-end gap-1.5">
+                      <button
+                        onClick={() => toggleActive(p)}
+                        className={`flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors ${p.is_active ? 'bg-green-500/20 text-green-400 hover:bg-destructive/20 hover:text-destructive' : 'bg-destructive/20 text-destructive hover:bg-green-500/20 hover:text-green-400'}`}
+                      >
+                        {p.is_active ? <><CheckCircle className="w-3 h-3" /> Hai</> : <><XCircle className="w-3 h-3" /> Imezuiwa</>}
+                      </button>
+                      <button onClick={() => setSelected(selected?.user_id === p.user_id ? null : p)} className="text-[10px] text-primary hover:underline font-bold">
+                        {selected?.user_id === p.user_id ? 'Ficha' : 'Maelezo'}
+                      </button>
+                    </div>
                     <button
-                      onClick={() => toggleActive(p)}
-                      className={`flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors ${p.is_active ? 'bg-green-500/20 text-green-400 hover:bg-destructive/20 hover:text-destructive' : 'bg-destructive/20 text-destructive hover:bg-green-500/20 hover:text-green-400'}`}
+                      onClick={() => deleteUser(p)}
+                      disabled={deleting === p.user_id}
+                      title="Futa Mtumiaji Kabisa"
+                      aria-label="Futa Mtumiaji"
+                      className="p-2 rounded-xl bg-destructive/10 text-destructive hover:bg-destructive hover:text-white border border-destructive/20 transition-all flex items-center justify-center flex-shrink-0 disabled:opacity-50"
                     >
-                      {p.is_active ? <><CheckCircle className="w-3 h-3" /> Hai</> : <><XCircle className="w-3 h-3" /> Imezuiwa</>}
-                    </button>
-                    <button onClick={() => setSelected(selected?.user_id === p.user_id ? null : p)} className="text-[10px] text-primary hover:underline">
-                      {selected?.user_id === p.user_id ? 'Ficha' : 'Maelezo'}
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

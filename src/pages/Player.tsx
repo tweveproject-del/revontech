@@ -18,6 +18,7 @@ import QualitySelector, { QualityOption } from '@/components/player/QualitySelec
 import ChannelMeta from '@/components/player/ChannelMeta';
 import RecommendedChannels from '@/components/player/RecommendedChannels';
 import PlayerControls from '@/components/player/PlayerControls';
+import LiveReactions from '@/components/player/LiveReactions';
 import { Play } from 'lucide-react';
 
 declare global {
@@ -296,15 +297,24 @@ export default function Player() {
     try {
       let tokenValue = '';
       try {
-        const tokenSnap = await getDocs(collection(db, 'tokens'));
-        if (!tokenSnap.empty) {
-          const allTokens = tokenSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-          allTokens.sort((a: any, b: any) => {
-            const ta = a.updated_at?.toDate ? a.updated_at.toDate().getTime() : (a.updated_at ? new Date(a.updated_at).getTime() : 0);
-            const tb = b.updated_at?.toDate ? b.updated_at.toDate().getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : 0);
-            return tb - ta;
-          });
-          tokenValue = (allTokens[0] as any).value || '';
+        // 1. Direct doc lookup on tokens/global
+        const gSnap = await getDoc(doc(db, 'tokens', 'global'));
+        if (gSnap.exists() && gSnap.data()?.value) {
+          tokenValue = (gSnap.data().value || '').toString().trim();
+        }
+
+        // 2. Fallback to latest doc in tokens collection
+        if (!tokenValue) {
+          const tokenSnap = await getDocs(collection(db, 'tokens'));
+          if (!tokenSnap.empty) {
+            const allTokens = tokenSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+            allTokens.sort((a: any, b: any) => {
+              const ta = a.updated_at?.toDate ? a.updated_at.toDate().getTime() : (a.updated_at ? new Date(a.updated_at).getTime() : 0);
+              const tb = b.updated_at?.toDate ? b.updated_at.toDate().getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : 0);
+              return tb - ta;
+            });
+            tokenValue = (allTokens[0] as any).value || '';
+          }
         }
       } catch (err) {
         console.error("Error fetching Firestore tokens:", err);
@@ -316,6 +326,21 @@ export default function Player() {
           if (rtdbSnap.exists()) tokenValue = rtdbSnap.val()?.value || '';
         } catch (err) {
           console.error("Error fetching RTDB token:", err);
+        }
+      }
+
+      // 3. If token is still missing, trigger auto token fetch
+      if (!tokenValue) {
+        try {
+          const res = await fetch('https://us-central1-revontech-6c62d.cloudfunctions.net/refreshCdnTokenHttp');
+          if (res.ok) {
+            const freshDoc = await getDoc(doc(db, 'tokens', 'global'));
+            if (freshDoc.exists() && freshDoc.data()?.value) {
+              tokenValue = freshDoc.data().value;
+            }
+          }
+        } catch (autoErr) {
+          console.warn("Auto-fetch token fallback error:", autoErr);
         }
       }
 
@@ -842,6 +867,7 @@ export default function Player() {
         {/* Meta + Recommended (hidden while fullscreen) */}
         {!isFullscreen && channel && (
           <>
+            <LiveReactions channelId={channel.id} showReactions={(channel as any).show_reactions !== false} />
             <ChannelMeta channel={channel} />
             <RecommendedChannels currentId={channel.id} category={channel.category} />
           </>

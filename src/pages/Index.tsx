@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { collection, query, getDocs } from 'firebase/firestore';
+import { collection, query, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Tv2, AlertCircle, Film } from 'lucide-react';
 import Header from '@/components/Header';
@@ -22,12 +22,28 @@ export default function Index() {
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [categories, setCategories] = useState<string[]>(['All']);
+  const [moviesEnabled, setMoviesEnabled] = useState(true);
   const [searchParams] = useSearchParams();
   const searchQuery = searchParams.get('search') || '';
 
   useEffect(() => {
     fetchChannels();
+    fetchSettings();
   }, []);
+
+  const fetchSettings = async () => {
+    try {
+      const snap = await getDoc(doc(db, 'settings', 'general_settings'));
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data.movies_enabled !== undefined) {
+          setMoviesEnabled(!!data.movies_enabled);
+        }
+      }
+    } catch (e) {
+      // Default to enabled if error
+    }
+  };
 
   const fetchChannels = async () => {
     if (!db) {
@@ -82,7 +98,7 @@ export default function Index() {
       {!searchQuery && <HeroSlider />}
 
       {/* Movies CTA banner */}
-      {!searchQuery && (
+      {!searchQuery && moviesEnabled && (
         <Link
           to="/movies"
           className="block mx-3 mt-4 mb-2 rounded-2xl overflow-hidden glass hover-lift press tap-safe"

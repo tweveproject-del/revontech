@@ -15,9 +15,46 @@ import { Button } from '@/components/ui/button';
 
 /* ─────────────── upstream config ─────────────── */
 const UPSTREAM = 'https://netswahili.com';
-const PROXY = 'https://proxy.cors.sh/';
+const CF_PROXY = 'https://us-central1-revontech-6c62d.cloudfunctions.net/movieProxy';
+const FALLBACK_PROXY = 'https://api.allorigins.win/raw?url=';
 const PAGE_SIZE = 10;
 const INITIAL_UPSTREAM_PAGES = 5;
+
+async function fetchAdminProxied(targetUrl: string, isPost = false, postBody = ''): Promise<string> {
+  // 1. Cloud Function proxy
+  try {
+    const cfUrl = isPost ? CF_PROXY : `${CF_PROXY}?url=${encodeURIComponent(targetUrl)}`;
+    const init: RequestInit = isPost
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `url=${encodeURIComponent(targetUrl)}&${postBody}`,
+        }
+      : {};
+    const res = await fetch(cfUrl, init);
+    if (res.ok) {
+      const text = await res.text();
+      if (text && text.length > 50) return text;
+    }
+  } catch (e) {
+    console.warn('CF proxy error:', e);
+  }
+
+  // 2. Fallback AllOrigins for GET
+  if (!isPost) {
+    try {
+      const res = await fetch(`${FALLBACK_PROXY}${encodeURIComponent(targetUrl)}`);
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.length > 50) return text;
+      }
+    } catch (e) {
+      console.warn('AllOrigins error:', e);
+    }
+  }
+
+  throw new Error('Failed to fetch from upstream');
+}
 
 /* ─────────────── types ─────────────── */
 interface Movie {
@@ -67,20 +104,10 @@ function slugify(text: string): string {
 }
 
 async function fetchUpstreamPage(offset: number): Promise<string> {
-  const url = offset === 0
-    ? `${PROXY}${UPSTREAM}/all/latest`
-    : `${PROXY}${UPSTREAM}/data/fetch_post.php`;
-
-  const init: RequestInit = offset === 0
-    ? {}
-    : {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `starting=${offset}&type=latest`,
-      };
-  const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.text();
+  const targetUrl = offset === 0
+    ? `${UPSTREAM}/all/latest`
+    : `${UPSTREAM}/data/fetch_post.php`;
+  return fetchAdminProxied(targetUrl, offset !== 0, `starting=${offset}&type=latest`);
 }
 
 function parseUpstreamCards(html: string, seen: Set<string>): UpstreamMovie[] {
@@ -139,14 +166,12 @@ async function fetchMoreEpisodes(slug: string, startOffset: number): Promise<Arr
   let offset = startOffset;
   for (let i = 0; i < 40; i++) {
     try {
-      const res = await fetch(`${PROXY}${UPSTREAM}/data/fetch_episode.php`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `starting=${offset}&slug=${encodeURIComponent(slug)}`,
-      });
-      if (!res.ok) break;
-      const html = await res.text();
-      if (!html.trim()) break;
+      const html = await fetchAdminProxied(
+        `${UPSTREAM}/data/fetch_episode.php`,
+        true,
+        `starting=${offset}&slug=${encodeURIComponent(slug)}`
+      );
+      if (!html || !html.trim()) break;
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
       const batch = parseEpisodes(tmp);
@@ -162,9 +187,7 @@ async function fetchMoreEpisodes(slug: string, startOffset: number): Promise<Arr
 
 async function fetchUpstreamDetail(slug: string): Promise<UpstreamDetail | null> {
   try {
-    const res = await fetch(`${PROXY}${UPSTREAM}/post/${slug}`);
-    if (!res.ok) return null;
-    const html = await res.text();
+    const html = await fetchAdminProxied(`${UPSTREAM}/post/${slug}`);
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
 
@@ -226,6 +249,43 @@ export default function AdminMovies() {
   const flash = (kind: 'ok' | 'err', text: string) => {
     setMsg({ kind, text });
     setTimeout(() => setMsg(null), 4000);
+  };
+
+  /* Movies Global Visibility State (Requirement #5) */
+  const [moviesEnabled, setMoviesEnabled] = useState(true);
+  const [savingSetting, setSavingSetting] = useState(false);
+
+  useEffect(() => {
+    const loadGeneralSettings = async () => {
+      try {
+        const snap = await getDoc(doc(db, 'settings', 'general_settings'));
+        if (snap.exists()) {
+          const d = snap.data();
+          if (d.movies_enabled !== undefined) {
+            setMoviesEnabled(!!d.movies_enabled);
+          }
+        }
+      } catch (e) {
+        console.warn('Error loading general settings:', e);
+      }
+    };
+    loadGeneralSettings();
+  }, []);
+
+  const toggleMoviesEnabled = async () => {
+    setSavingSetting(true);
+    const newVal = !moviesEnabled;
+    try {
+      await setDoc(doc(db, 'settings', 'general_settings'), {
+        movies_enabled: newVal,
+        updated_at: serverTimestamp()
+      }, { merge: true });
+      setMoviesEnabled(newVal);
+      flash('ok', newVal ? 'Filamu zimewashwa kwa watumiaji (Zinaonekana)!' : 'Filamu zimezimwa kabisa kwa watumiaji (Hazionekani)!');
+    } catch (e: any) {
+      flash('err', 'Hitilafu: ' + (e.message || 'Haikuweza kubadilisha'));
+    }
+    setSavingSetting(false);
   };
 
   /* Imported slugs index for fast lookup */
@@ -667,6 +727,48 @@ export default function AdminMovies() {
             <span>{msg.text}</span>
           </div>
         )}
+
+        {/* Master Movies Visibility Switch (Requirement #5) */}
+        <div className={`p-4 rounded-2xl mb-5 border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          moviesEnabled
+            ? 'bg-primary/10 border-primary/30'
+            : 'bg-destructive/10 border-destructive/30'
+        }`}>
+          <div className="flex items-start sm:items-center gap-3">
+            <div className={`p-2.5 rounded-xl ${moviesEnabled ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'}`}>
+              <Film className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-black text-sm text-foreground">
+                  Hali ya Sehemu ya Filamu (Movies)
+                </h3>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                  moviesEnabled ? 'bg-green-500/20 text-green-400' : 'bg-destructive/20 text-destructive'
+                }`}>
+                  {moviesEnabled ? 'IMEWASHWA (ZINAONEKANA)' : 'IMEZIMWA (HAZIONEKANI)'}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {moviesEnabled
+                  ? 'Filamu ziko hewani kwa watumiaji wote kwenye app na website.'
+                  : 'Filamu zimezimwa kabisa — haziwezi kuonekana kwenye menu wala homepage kwa mtumiaji yeyote.'}
+              </p>
+            </div>
+          </div>
+
+          <Button
+            onClick={toggleMoviesEnabled}
+            disabled={savingSetting}
+            className={`font-black text-xs px-4 h-9 flex-shrink-0 ${
+              moviesEnabled
+                ? 'bg-destructive text-white hover:bg-destructive/90'
+                : 'bg-primary text-primary-foreground glow-cyan'
+            }`}
+          >
+            {savingSetting ? '...' : moviesEnabled ? 'ZIMA FILAMU ZISIONEKANE' : 'WASHA FILAMU ZIDISPLAY'}
+          </Button>
+        </div>
 
         {/* Tabs */}
         <div className="flex gap-1 mb-4 bg-card p-1 rounded-xl border border-border w-fit">

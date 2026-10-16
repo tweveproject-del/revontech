@@ -13,7 +13,8 @@ import { Film, AlertCircle, RefreshCw, Search, Loader2, Lock, Sparkles } from 'l
  */
 
 const UPSTREAM = 'https://netswahili.com';
-const PROXY = 'https://proxy.cors.sh/';
+const CF_PROXY = 'https://us-central1-revontech-6c62d.cloudfunctions.net/movieProxy';
+const FALLBACK_PROXY = 'https://api.allorigins.win/raw?url=';
 const PAGE_SIZE = 10;
 const INITIAL_PAGES = 5;       // 50 movies on first load
 const LISTING_TYPE = 'latest'; // upstream listing type
@@ -110,24 +111,47 @@ async function fetchImportedSlugs(): Promise<Set<string>> {
 }
 
 async function fetchPage(offset: number): Promise<string> {
-  // First page: full HTML at /all/latest. Subsequent pages: pagination API.
-  const url =
+  const targetUrl =
     offset === 0
-      ? `${PROXY}${UPSTREAM}/all/latest`
-      : `${PROXY}${UPSTREAM}/data/fetch_post.php`;
+      ? `${UPSTREAM}/all/latest`
+      : `${UPSTREAM}/data/fetch_post.php`;
 
-  const init: RequestInit =
-    offset === 0
-      ? {}
-      : {
+  const isPost = offset !== 0;
+  const postBody = `starting=${offset}&type=${encodeURIComponent(LISTING_TYPE)}`;
+
+  // 1. Try Cloud Function proxy
+  try {
+    const cfUrl = isPost ? CF_PROXY : `${CF_PROXY}?url=${encodeURIComponent(targetUrl)}`;
+    const init: RequestInit = isPost
+      ? {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `starting=${offset}&type=${encodeURIComponent(LISTING_TYPE)}`,
-        };
+          body: `url=${encodeURIComponent(targetUrl)}&${postBody}`,
+        }
+      : {};
+    const res = await fetch(cfUrl, init);
+    if (res.ok) {
+      const text = await res.text();
+      if (text && text.length > 50) return text;
+    }
+  } catch (e) {
+    console.warn('CF proxy error, trying fallback:', e);
+  }
 
-  const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.text();
+  // 2. Try AllOrigins fallback for GET
+  if (!isPost) {
+    try {
+      const res = await fetch(`${FALLBACK_PROXY}${encodeURIComponent(targetUrl)}`);
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.length > 50) return text;
+      }
+    } catch (e) {
+      console.warn('Allorigins fallback error:', e);
+    }
+  }
+
+  throw new Error('Huduma ya filamu inafanyiwa maboresho');
 }
 
 export default function Movies() {
@@ -140,6 +164,7 @@ export default function Movies() {
   const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
   const [endReached, setEndReached] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [moviesDisabled, setMoviesDisabled] = useState(false);
 
   // Internal counters that survive re-renders without re-triggering effects
   const offsetRef = useRef(0);
@@ -152,6 +177,20 @@ export default function Movies() {
     setEndReached(false);
     offsetRef.current = 0;
     seenRef.current = new Set();
+
+    // Check if admin turned off movies
+    try {
+      const setSnap = await getDoc(doc(db, 'settings', 'general_settings'));
+      if (setSnap.exists() && setSnap.data()?.movies_enabled === false) {
+        setMoviesDisabled(true);
+        setLoading(false);
+        return;
+      } else {
+        setMoviesDisabled(false);
+      }
+    } catch (e) {
+      // Continue if settings fetch fails
+    }
 
     try {
       // 0) Pre-populate dedupe with hidden + already-imported upstream slugs,
@@ -232,6 +271,34 @@ export default function Movies() {
   const filtered = searchTerm.trim()
     ? movies.filter((m) => m.title.toLowerCase().includes(searchTerm.toLowerCase()))
     : movies;
+
+  if (moviesDisabled) {
+    return (
+      <div className="min-h-screen bg-background pb-24">
+        <Header />
+        <div className="max-w-md mx-auto px-4 py-20 text-center">
+          <div className="w-20 h-20 rounded-3xl bg-primary/10 border border-primary/30 flex items-center justify-center mx-auto mb-6 glow-cyan">
+            <Film className="w-10 h-10 text-primary" />
+          </div>
+          <span className="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">
+            Maboresho Yanaendelea
+          </span>
+          <h1 className="text-2xl font-black text-foreground mt-4 mb-2">
+            Sehemu ya Filamu Imefungwa kwa Muda
+          </h1>
+          <p className="text-xs text-muted-foreground leading-relaxed mb-6">
+            Maboresho ya mfumo wa filamu yanaendelea. Vituo vyote vya Live TV vinafanya kazi vizuri bila hitilafu!
+          </p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-black text-xs glow-primary hover-lift press"
+          >
+            Tazama Vituo vya Live TV
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background pb-24">

@@ -11,10 +11,46 @@ import {
 } from 'lucide-react';
 
 const SOURCE_ORIGIN = 'https://netswahili.com';
-const CORS_PROXY = 'https://proxy.cors.sh/';
-const PROXIED = (url: string) => CORS_PROXY + url;
+const CF_PROXY = 'https://us-central1-revontech-6c62d.cloudfunctions.net/movieProxy';
+const FALLBACK_PROXY = 'https://api.allorigins.win/raw?url=';
 const TRIAL_SECONDS = 30;
 const EPISODE_PAGE_SIZE = 5;       // upstream returns 5 episodes per page
+
+async function fetchProxied(url: string, isPost = false, postBody = ''): Promise<string> {
+  // 1. Cloud Function
+  try {
+    const cfUrl = isPost ? CF_PROXY : `${CF_PROXY}?url=${encodeURIComponent(url)}`;
+    const init: RequestInit = isPost
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `url=${encodeURIComponent(url)}&${postBody}`,
+        }
+      : {};
+    const res = await fetch(cfUrl, init);
+    if (res.ok) {
+      const text = await res.text();
+      if (text && text.length > 50) return text;
+    }
+  } catch (e) {
+    console.warn('CF proxy error in detail, trying fallback:', e);
+  }
+
+  // 2. Fallback AllOrigins for GET
+  if (!isPost) {
+    try {
+      const res = await fetch(`${FALLBACK_PROXY}${encodeURIComponent(url)}`);
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.length > 50) return text;
+      }
+    } catch (e) {
+      console.warn('AllOrigins fallback error:', e);
+    }
+  }
+
+  throw new Error('Huduma ya filamu inafanyiwa maboresho');
+}
 
 interface Episode {
   title: string;
@@ -68,14 +104,12 @@ async function fetchRemainingEpisodes(slug: string, startOffset: number): Promis
   let offset = startOffset;
   for (let i = 0; i < MAX_PAGES; i++) {
     try {
-      const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/data/fetch_episode.php`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `starting=${offset}&slug=${encodeURIComponent(slug)}`,
-      });
-      if (!res.ok) break;
-      const html = await res.text();
-      if (!html.trim()) break;
+      const html = await fetchProxied(
+        `${SOURCE_ORIGIN}/data/fetch_episode.php`,
+        true,
+        `starting=${offset}&slug=${encodeURIComponent(slug)}`
+      );
+      if (!html || !html.trim()) break;
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
       const batch = parseEpisodesFromElement(tmp);
@@ -153,6 +187,7 @@ export default function MovieDetail() {
   const [trialDone, setTrialDone] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [moviesDisabled, setMoviesDisabled] = useState(false);
   const trialTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /* — fetch movie data based on slug — */
@@ -164,6 +199,17 @@ export default function MovieDetail() {
     setShowPaywall(false);
     setTrialDone(false);
     setTrialLeft(TRIAL_SECONDS);
+
+    try {
+      const setSnap = await getDoc(doc(db, 'settings', 'general_settings'));
+      if (setSnap.exists() && setSnap.data()?.movies_enabled === false) {
+        setMoviesDisabled(true);
+        setLoading(false);
+        return;
+      } else {
+        setMoviesDisabled(false);
+      }
+    } catch (e) {}
 
     try {
       // Firestore-backed movies can be reached by either:
@@ -222,11 +268,7 @@ export default function MovieDetail() {
         if (parsed.episodes.length > 0) setSelectedEpisode(parsed.episodes[0]);
       } else {
         // Upstream movie via proxy
-        const res = await fetch(PROXIED(`${SOURCE_ORIGIN}/post/${slug}`), {
-          headers: { 'x-requested-with': 'XMLHttpRequest' },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const html = await res.text();
+        const html = await fetchProxied(`${SOURCE_ORIGIN}/post/${slug}`);
         const { data: parsed, hasMoreEpisodes } = parseMoviePage(html);
 
         // Show first episode immediately
@@ -328,6 +370,34 @@ export default function MovieDetail() {
   /* — derived flags — */
   const canPlay = !!data && (data.isFree || isPremium || (!trialDone && !showPaywall));
   const formatPrice = (amt: number) => amt.toLocaleString();
+
+  if (moviesDisabled) {
+    return (
+      <div className="min-h-screen bg-background pb-24">
+        <Header />
+        <div className="max-w-md mx-auto px-4 py-20 text-center">
+          <div className="w-20 h-20 rounded-3xl bg-primary/10 border border-primary/30 flex items-center justify-center mx-auto mb-6 glow-cyan">
+            <Film className="w-10 h-10 text-primary" />
+          </div>
+          <span className="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">
+            Maboresho Yanaendelea
+          </span>
+          <h1 className="text-2xl font-black text-foreground mt-4 mb-2">
+            Sehemu ya Filamu Imefungwa kwa Muda
+          </h1>
+          <p className="text-xs text-muted-foreground leading-relaxed mb-6">
+            Maboresho ya mfumo wa filamu yanaendelea. Vituo vyote vya Live TV vinafanya kazi vizuri bila hitilafu!
+          </p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-black text-xs glow-primary hover-lift press"
+          >
+            Tazama Vituo vya Live TV
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background pb-24">

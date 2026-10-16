@@ -47,6 +47,7 @@
       ],
       "rewrites": [
         { "source": "/api/snippe/**", "function": "snippeApi" },
+        { "source": "/api/movie-proxy/**", "function": "movieProxy" },
         { "source": "**", "destination": "/index.html" }
       ]
     },

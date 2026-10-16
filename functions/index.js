@@ -497,3 +497,60 @@ exports.snippeWebhook = onRequest(
   }
 );
 
+/**
+ * movieProxy: Server-side proxy for upstream movie catalog & posts.
+ * Resolves browser CORS restrictions by fetching from netswahili server-side.
+ */
+exports.movieProxy = onRequest(
+  {
+    timeoutSeconds: 60,
+    memory: '256MiB',
+    region: 'us-central1',
+    cors: true,
+  },
+  async (req, res) => {
+    try {
+      const targetUrl = (req.query.url || (req.body && req.body.url) || '').toString().trim();
+      if (!targetUrl || !targetUrl.startsWith('https://netswahili.com')) {
+        return res.status(400).send('Invalid url parameter');
+      }
+
+      const method = req.method;
+      const headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+      };
+
+      let body = undefined;
+      if (method === 'POST') {
+        headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        if (typeof req.body === 'string') {
+          body = req.body;
+        } else if (req.rawBody) {
+          body = req.rawBody.toString();
+        } else if (req.body && typeof req.body === 'object') {
+          const params = new URLSearchParams();
+          for (const [k, v] of Object.entries(req.body)) {
+            if (k !== 'url') params.append(k, String(v));
+          }
+          body = params.toString();
+        }
+      }
+
+      const upstreamRes = await fetch(targetUrl, {
+        method,
+        headers,
+        body
+      });
+
+      const text = await upstreamRes.text();
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(upstreamRes.status).send(text);
+    } catch (err) {
+      logger.error('Movie Proxy Error', { error: err.message });
+      return res.status(502).send(err.message);
+    }
+  }
+);
+

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/components/ui/use-toast";
-import { Save, AlertCircle, RefreshCw, Upload, Copy, Check } from "lucide-react";
+import { Save, AlertCircle, RefreshCw, Upload, Copy, Check, Film } from "lucide-react";
 import { uploadToImgBB } from "@/lib/imgbb";
 
 export default function Settings() {
@@ -43,6 +43,9 @@ export default function Settings() {
 
   // Referral Commission Settings
   const [referralCommissionPercentage, setReferralCommissionPercentage] = useState<string | number>("10");
+
+  // Movies Global Feature Toggle (Requirement #5)
+  const [moviesEnabled, setMoviesEnabled] = useState(true);
 
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -87,6 +90,7 @@ export default function Settings() {
         setAppDownloadUrl(data.app_download_url || "");
         setAppPreviews(data.app_previews || []);
         setReferralCommissionPercentage(data.referral_commission_percentage !== undefined ? data.referral_commission_percentage : "10");
+        setMoviesEnabled(data.movies_enabled !== false);
       }
     } catch (err: any) {
       console.error(err);
@@ -132,6 +136,7 @@ export default function Settings() {
         app_download_url: appDownloadUrl,
         app_previews: appPreviews,
         referral_commission_percentage: referralCommissionPercentage !== "" ? Number(referralCommissionPercentage) : 10,
+        movies_enabled: moviesEnabled !== false,
         updated_at: new Date().toISOString()
       };
 
@@ -681,6 +686,31 @@ export default function Settings() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">Provide direct image URLs for screenshots. They will be framed beautifully in smartphone bezels on /app.</p>
+          </div>
+        </div>
+
+        {/* Movies Feature Switch */}
+        <div className="cyber-card rounded-2xl p-6 border border-primary/20 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className={`p-2.5 rounded-xl ${moviesEnabled ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                <Film className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-black text-foreground">Washa / Zima Sehemu ya Filamu (Movies)</h2>
+                <p className="text-xs text-muted-foreground">
+                  {moviesEnabled
+                    ? 'Filamu zipo hewani na zinaonekana kwa watumiaji wote'
+                    : 'Filamu zimezimwa kabisa — zimefichwa kwenye website na app'}
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={moviesEnabled}
+              onChange={(e) => setMoviesEnabled(e.target.checked)}
+              className="w-5 h-5 accent-primary cursor-pointer"
+            />
           </div>
         </div>
 

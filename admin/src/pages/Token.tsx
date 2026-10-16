@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  collection, query, orderBy, limit, getDocs, addDoc, updateDoc, doc, serverTimestamp,
+  collection, query, orderBy, limit, getDocs, addDoc, updateDoc, doc, getDoc, setDoc, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
@@ -66,6 +66,17 @@ export default function AdminToken() {
 
   const fetchTokenFromFirestore = async () => {
     try {
+      const globalSnap = await getDoc(doc(db, 'tokens', 'global'));
+      if (globalSnap.exists()) {
+        const data = globalSnap.data();
+        if (data.value) {
+          setToken(data.value);
+          setTokenId('global');
+          setUpdatedAt(data.updated_at);
+          return;
+        }
+      }
+
       const q = query(collection(db, 'tokens'), orderBy('updated_at', 'desc'), limit(1));
       const snap = await getDocs(q);
       if (!snap.empty) {
@@ -79,9 +90,10 @@ export default function AdminToken() {
     }
   };
 
-  /** Pulls the latest CDN token from the tweve.online API. Falls back to a CORS proxy if direct fails. */
+  /** Pulls the latest CDN token from the tweve.online API or Cloud Function. */
   const fetchFromApi = async (): Promise<string> => {
-    const PROXY_PREFIX = 'https://corsproxy.io/?url=';
+    const CF_HTTP_URL = 'https://us-central1-revontech-6c62d.cloudfunctions.net/refreshCdnTokenHttp';
+    const PROXY_PREFIX = 'https://api.allorigins.win/raw?url=';
 
     const parse = (raw: string): string => {
       let value = '';
@@ -103,27 +115,58 @@ export default function AdminToken() {
       return value;
     };
 
+    // 1. Try Cloud Function HTTP trigger first (it writes directly to Firestore server-side)
+    try {
+      const cfRes = await fetch(CF_HTTP_URL, { cache: 'no-store' });
+      if (cfRes.ok) {
+        const cfData = await cfRes.json();
+        if (cfData.ok) {
+          // Re-read tokens/global from firestore
+          const gSnap = await getDoc(doc(db, 'tokens', 'global'));
+          if (gSnap.exists() && gSnap.data()?.value) {
+            return gSnap.data().value;
+          }
+        }
+      }
+    } catch (cfErr) {
+      console.warn('CF fetch fallback:', cfErr);
+    }
+
+    // 2. Direct upstream API
     try {
       return await attempt(TOKEN_API_URL);
     } catch (e) {
-      // CORS or other error — fallback to public proxy
+      // 3. Fallback via public proxy
       return await attempt(PROXY_PREFIX + encodeURIComponent(TOKEN_API_URL));
     }
   };
 
   /** Save (or update) the token in Firestore. */
   const persistToken = async (value: string) => {
-    if (tokenId) {
-      await updateDoc(doc(db, 'tokens', tokenId), {
-        value,
-        updated_at: serverTimestamp(),
-      });
-    } else {
-      const docRef = await addDoc(collection(db, 'tokens'), {
-        value,
-        updated_at: serverTimestamp(),
-      });
-      setTokenId(docRef.id);
+    // 1. Always update doc `tokens/global` (listened to by web player in real-time)
+    await setDoc(doc(db, 'tokens', 'global'), {
+      value,
+      source: 'admin',
+      updated_at: serverTimestamp(),
+    }, { merge: true });
+
+    // 2. Also update or create in `tokens` collection for Android compatibility
+    try {
+      if (tokenId && tokenId !== 'global') {
+        await updateDoc(doc(db, 'tokens', tokenId), {
+          value,
+          updated_at: serverTimestamp(),
+        });
+      } else {
+        const docRef = await addDoc(collection(db, 'tokens'), {
+          value,
+          source: 'admin',
+          updated_at: serverTimestamp(),
+        });
+        setTokenId(docRef.id);
+      }
+    } catch (colErr) {
+      console.warn('Error syncing tokens collection doc:', colErr);
     }
   };
 

@@ -37,3 +37,12 @@ android/local.properties
 
 # Old archive
 temp_zip/
+
+# Temporary / Scratch
+scratch/
+.kiro/
+*.tmp
+import-direct.cjs
+movies-import.json
+add-sample-movies.html
+import-movies.html
