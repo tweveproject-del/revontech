@@ -64,12 +64,24 @@ function ensureHex(input: string): string {
 
 function parseDrmKeys(channel: Channel): Record<string, string> {
   const keys: Record<string, string> = {};
+  const registerKey = (rawKid: string, rawKey: string) => {
+    const hexKid = ensureHex(rawKid);
+    const hexKey = ensureHex(rawKey);
+    if (hexKid && hexKey) {
+      keys[hexKid] = hexKey;
+      if (hexKid.length === 32) {
+        const dashed = `${hexKid.slice(0, 8)}-${hexKid.slice(8, 12)}-${hexKid.slice(12, 16)}-${hexKid.slice(16, 20)}-${hexKid.slice(20)}`;
+        keys[dashed] = hexKey;
+      }
+    }
+  };
+
   if (channel.kid && channel.key) {
-    keys[ensureHex(channel.kid)] = ensureHex(channel.key);
+    registerKey(channel.kid, channel.key);
     return keys;
   }
   if (channel.drmKid && channel.drmKey) {
-    keys[ensureHex(channel.drmKid)] = ensureHex(channel.drmKey);
+    registerKey(channel.drmKid, channel.drmKey);
     return keys;
   }
   if (channel.drmClearKey) {
@@ -77,11 +89,11 @@ function parseDrmKeys(channel: Channel): Record<string, string> {
       const parsed = JSON.parse(channel.drmClearKey);
       if (parsed.keys && Array.isArray(parsed.keys)) {
         parsed.keys.forEach((k: any) => {
-          if (k.kid && k.k) keys[ensureHex(k.kid)] = ensureHex(k.k);
+          if (k.kid && k.k) registerKey(k.kid, k.k);
         });
       } else {
         Object.entries(parsed).forEach(([k, v]) => {
-          keys[ensureHex(k)] = ensureHex(v as string);
+          registerKey(k, v as string);
         });
       }
       if (Object.keys(keys).length > 0) return keys;
@@ -89,7 +101,7 @@ function parseDrmKeys(channel: Channel): Record<string, string> {
     if (channel.drmClearKey.includes(':')) {
       const parts = channel.drmClearKey.split(':');
       if (parts.length >= 2) {
-        keys[ensureHex(parts[0])] = ensureHex(parts[1]);
+        registerKey(parts[0], parts[1]);
         return keys;
       }
     }
@@ -303,6 +315,13 @@ export default function Player() {
     if (!window.shaka) promises.push(loadScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js'));
     if (!window.Hls) promises.push(loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js'));
     await Promise.all(promises);
+    if (window.shaka?.polyfill) {
+      try {
+        window.shaka.polyfill.installAll();
+      } catch (err) {
+        console.warn('shaka polyfill error:', err);
+      }
+    }
   };
 
   const loadScript = (src: string): Promise<void> => new Promise((resolve) => {
@@ -439,17 +458,32 @@ export default function Player() {
         const player = new window.shaka.Player(video);
         shakaRef.current = player;
         const clearKeys = parseDrmKeys(channel);
-        if (Object.keys(clearKeys).length > 0) {
-          player.configure({ drm: { clearKeys: clearKeys } });
-        }
-        player.configure({
+        const playerConfig: any = {
           streaming: {
             retryParameters: { maxAttempts: 5, baseDelay: 1000, backoffFactor: 1.5, fuzzFactor: 0.5 },
-            bufferingGoal: 10,
+            bufferingGoal: 6,
             rebufferingGoal: 2,
+            bufferBehind: 30,
+            safeSeekOffset: 5,
+            stallEnabled: true,
           },
-          manifest: { retryParameters: { maxAttempts: 5, baseDelay: 500 } },
-        });
+          manifest: {
+            retryParameters: { maxAttempts: 5, baseDelay: 500 },
+            dash: {
+              ignoreMinBufferTime: true,
+              autoCorrectDrift: true,
+            }
+          },
+        };
+
+        if (Object.keys(clearKeys).length > 0) {
+          playerConfig.drm = {
+            clearKeys: clearKeys,
+          };
+          console.log('[Player] Configured ClearKey DRM keys:', Object.keys(clearKeys));
+        }
+
+        player.configure(playerConfig);
 
         player.addEventListener('error', (event: any) => {
           console.error('Shaka Player error:', event?.detail || event);
@@ -481,12 +515,24 @@ export default function Player() {
         setQualityOptions(extractShakaQualities(player));
         setLoading(false);
 
+        video.addEventListener('timeupdate', () => {
+          if (video.currentTime > 0) setLoading(false);
+        });
+        video.addEventListener('error', () => {
+          console.error('[Player] HTML5 video tag error:', video.error);
+        });
+
         try {
           await video.play();
-        } catch {
-          // Browser autoplay policy blocked unmuted playback; try muted
+        } catch (playErr) {
+          console.warn('[Player] Unmuted play blocked by browser, trying muted:', playErr);
           video.muted = true;
-          video.play().catch(() => {});
+          try {
+            await video.play();
+          } catch (mutedErr) {
+            console.warn('[Player] Muted play also blocked:', mutedErr);
+            setVideoPaused(true);
+          }
         }
       } else {
         let hlsAttempts = 0;
