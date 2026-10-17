@@ -612,15 +612,11 @@ async function syncAzamEpgToFirestore() {
       try {
         const resp = await fetch(url, {
           headers: {
-            'local': 'TZ',
+            'platform': 'web',
             'language': 'eng',
-            'languageCode': 'eng',
-            'platform': 'WEB',
-            'tenant_identifier': 'master',
-            'x-api-key': 'ed6becd6cd33',
-            'X-TIMEZONE': 'GMT+0300',
-            'Origin': 'https://web.azamtvmax.com',
-            'Referer': 'https://web.azamtvmax.com/',
+            'local': 'tz',
+            'tenantCode': 'azamtv',
+            'User-Agent': 'Mozilla/5.0',
           },
         });
 

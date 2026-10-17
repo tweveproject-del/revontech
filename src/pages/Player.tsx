@@ -509,7 +509,10 @@ export default function Player() {
           manifest: { retryParameters: { maxAttempts: 5, baseDelay: 500 } },
         });
 
-        player.addEventListener('error', () => {});
+        player.addEventListener('error', (event: any) => {
+          console.error('Shaka Player error:', event?.detail || event);
+          setLoading(false);
+        });
         player.addEventListener('variantchanged', () => {
           const tracks = player.getVariantTracks();
           setAudioTracks(tracks.filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
@@ -527,11 +530,22 @@ export default function Player() {
 
         const dashUrl = buildStreamUrl(channel.url, token);
 
+        video.addEventListener('playing', () => setLoading(false), { once: true });
+        video.addEventListener('canplay', () => setLoading(false), { once: true });
+
         await player.load(dashUrl);
         setAudioTracks(player.getVariantTracks().filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
         setTextTracks(player.getTextTracks());
         setQualityOptions(extractShakaQualities(player));
-        video.play().catch(() => {});
+        setLoading(false);
+
+        try {
+          await video.play();
+        } catch {
+          // Browser autoplay policy blocked unmuted playback; try muted
+          video.muted = true;
+          video.play().catch(() => {});
+        }
       } else {
         let hlsAttempts = 0;
         while (!window.Hls && hlsAttempts < 20) {

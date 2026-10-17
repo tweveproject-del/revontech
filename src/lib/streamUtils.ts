@@ -25,7 +25,7 @@ export function buildStreamUrl(rawUrl: string, token?: string): string {
   if (!trimmed) return clean;
 
   const separator = clean.includes('?') ? '&' : '?';
-  return `${clean}${separator}cdntoken=${trimmed}`;
+  return `${clean}${separator}cdntoken=${encodeURIComponent(trimmed)}`;
 }
 
 /**

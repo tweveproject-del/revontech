@@ -148,15 +148,13 @@ export async function fetchChannelEPG(channelId: string, channelName: string): P
     return foundPrograms.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
   }
 
-  // 2. Fallback: Query live Azam TV Max Videoready API via proxy
+  // 2. Fetch live via /api/azam-epg proxy
   const guid = resolveAzamGuid(channelName);
   if (guid) {
     try {
       const now = Date.now();
-      const directUrl = `https://api.aztv.videoready.tv/content-detail-service/pub/v1/channel-day/${guid}/${now}`;
-      const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`;
-
-      const resp = await fetch(proxyUrl, { cache: 'no-store' });
+      const proxyUrl = `/api/azam-epg/content-detail-service/pub/v1/channel-day/${guid}/${now}`;
+      const resp = await fetch(proxyUrl);
       if (resp.ok) {
         const json = await resp.json();
         const events = json?.data?.meta?.channelDay || [];
@@ -187,10 +185,12 @@ export async function fetchChannelEPG(channelId: string, channelName: string): P
           };
         });
 
-        return mapped.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+        if (mapped.length > 0) {
+          return mapped.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+        }
       }
     } catch (apiErr) {
-      console.warn('Live Azam EPG fallback error:', apiErr);
+      console.warn('Live Azam EPG proxy fetch error:', apiErr);
     }
   }
 

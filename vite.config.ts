@@ -31,6 +31,17 @@ export default defineConfig(({ mode }) => ({
         target: 'https://api.snippe.sh',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/snippe/, '')
+      },
+      '/api/azam-epg': {
+        target: 'https://api.aztv.videoready.tv',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/azam-epg/, ''),
+        headers: {
+          'platform': 'web',
+          'language': 'eng',
+          'local': 'tz',
+          'tenantCode': 'azamtv'
+        }
       }
     }
   },
