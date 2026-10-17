@@ -62,16 +62,36 @@ function ensureHex(input: string): string {
   }
 }
 
+function hexToBase64Url(hex: string): string {
+  if (!hex || hex.length % 2 !== 0) return '';
+  try {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < hex.length; i += 2) {
+      bytes[i / 2] = parseInt(hex.substr(i, 2), 16);
+    }
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 function parseDrmKeys(channel: Channel): Record<string, string> {
   const keys: Record<string, string> = {};
   const registerKey = (rawKid: string, rawKey: string) => {
     const hexKid = ensureHex(rawKid);
     const hexKey = ensureHex(rawKey);
-    if (hexKid && hexKey) {
+    if (hexKid && hexKey && hexKid.length === 32 && hexKey.length === 32) {
+      // 1. Clean 32-hex string (no dashes, compatible with Shaka hex parser)
       keys[hexKid] = hexKey;
-      if (hexKid.length === 32) {
-        const dashed = `${hexKid.slice(0, 8)}-${hexKid.slice(8, 12)}-${hexKid.slice(12, 16)}-${hexKid.slice(16, 20)}-${hexKid.slice(20)}`;
-        keys[dashed] = hexKey;
+      // 2. 22-character Base64URL string (identical to Tweve Max W3C ClearKey JWK)
+      const b64Kid = hexToBase64Url(hexKid);
+      const b64Key = hexToBase64Url(hexKey);
+      if (b64Kid && b64Key) {
+        keys[b64Kid] = b64Key;
       }
     }
   };
@@ -484,6 +504,7 @@ export default function Player() {
         if (Object.keys(clearKeys).length > 0) {
           playerConfig.drm = {
             clearKeys: clearKeys,
+            preferredKeySystems: ['org.w3.clearkey'],
           };
           console.log('[Player] Configured ClearKey DRM keys:', Object.keys(clearKeys));
         }
@@ -513,13 +534,6 @@ export default function Player() {
 
         video.addEventListener('playing', () => setLoading(false), { once: true });
         video.addEventListener('canplay', () => setLoading(false), { once: true });
-
-        await player.load(dashUrl);
-        setAudioTracks(player.getVariantTracks().filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
-        setTextTracks(player.getTextTracks());
-        setQualityOptions(extractShakaQualities(player));
-        setLoading(false);
-
         video.addEventListener('timeupdate', () => {
           if (video.currentTime > 0) setLoading(false);
         });
@@ -527,17 +541,19 @@ export default function Player() {
           console.error('[Player] HTML5 video tag error:', video.error);
         });
 
+        // Pre-mute to guarantee immediate frame rendering without autoplay policy blocking
+        video.muted = true;
+
+        await player.load(dashUrl);
+        setAudioTracks(player.getVariantTracks().filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
+        setTextTracks(player.getTextTracks());
+        setQualityOptions(extractShakaQualities(player));
+        setLoading(false);
+
         try {
           await video.play();
-        } catch (playErr) {
-          console.warn('[Player] Unmuted play blocked by browser, trying muted:', playErr);
-          video.muted = true;
-          try {
-            await video.play();
-          } catch (mutedErr) {
-            console.warn('[Player] Muted play also blocked:', mutedErr);
-            setVideoPaused(true);
-          }
+        } catch (e) {
+          console.warn('[Player] Play attempt warning:', e);
         }
       } else {
         let hlsAttempts = 0;
@@ -720,6 +736,7 @@ export default function Player() {
             onClick={() => {
               const v = videoRef.current;
               if (!v) return;
+              if (v.muted) v.muted = false;
               if (v.paused) v.play().catch(() => {});
               else v.pause();
               bumpControls();
@@ -734,7 +751,11 @@ export default function Player() {
             <button
               type="button"
               onClick={() => {
-                videoRef.current?.play().catch(() => {});
+                const v = videoRef.current;
+                if (v) {
+                  v.muted = false;
+                  v.play().catch(() => {});
+                }
                 bumpControls();
               }}
               className="absolute inset-0 flex items-center justify-center bg-black/40 z-20 animate-fade-in"
