@@ -195,9 +195,12 @@ export default function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  // Reset playback start state on channel ID switch
+  // Reset playback start and trial state on channel ID switch
   useEffect(() => {
     hasStartedPlaybackRef.current = false;
+    setTrialLeft(30);
+    setTrialDone(false);
+    setShowPaywall(false);
   }, [id]);
 
   useEffect(() => {
@@ -898,6 +901,19 @@ export default function Player() {
                     {t('pay_now')}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPaywall(false);
+                    setTrialDone(false);
+                    setTrialLeft(30);
+                    hasStartedPlaybackRef.current = false;
+                    startPlayback();
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors mb-2 press tap-safe"
+                >
+                  Jaribu Tena (Preview / Test)
+                </button>
                 <button
                   onClick={() => { cleanup(); navigate(-1); }}
                   className="w-full py-2 text-muted-foreground text-sm hover:text-white transition-colors press tap-safe"
