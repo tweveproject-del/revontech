@@ -38,11 +38,28 @@ function parseTokenResponse(raw) {
 }
 
 async function fetchAndStoreToken() {
-  const res = await fetch(TOKEN_URL, { cache: 'no-store' });
-  if (!res.ok) {
-    throw new Error(`Upstream ${TOKEN_URL} returned HTTP ${res.status}`);
+  let text = '';
+  try {
+    const res = await fetch(TOKEN_URL, { cache: 'no-store' });
+    if (res.ok) {
+      text = await res.text();
+    }
+  } catch (err) {
+    logger.warn('Direct fetch from TOKEN_URL failed, trying proxy fallback', { error: err.message });
   }
-  const text = await res.text();
+
+  // Fallback via proxy if direct fetch failed or returned non-200
+  if (!text) {
+    try {
+      const proxyRes = await fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(TOKEN_URL), { cache: 'no-store' });
+      if (proxyRes.ok) {
+        text = await proxyRes.text();
+      }
+    } catch (proxyErr) {
+      logger.warn('Proxy fallback fetch also failed', { error: proxyErr.message });
+    }
+  }
+
   const value = parseTokenResponse(text);
   if (!value || value.length < 10) {
     throw new Error('Upstream returned empty or too-short token');
@@ -553,4 +570,209 @@ exports.movieProxy = onRequest(
     }
   }
 );
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  AUTOMATED EPG (PERIODS / RATIBA YA VIPINDI) SYNCHRONIZATION
+// ══════════════════════════════════════════════════════════════════════════════
+
+const EPG_BASE_URL = 'https://api.aztv.videoready.tv';
+const EPG_IMAGE_BASE_URL = 'https://ds.aztv.videoready.tv';
+
+const AZAM_EPG_CHANNELS = [
+  { code: 'AzamSport1', id: 'CH-3974c2cd-9ec4-4d03-82b1-9c993973e487', name: 'Azam Sports 1 HD' },
+  { code: 'AzamSport2', id: 'CH-671a5262-f771-4691-b968-8a63d88a1e53', name: 'Azam Sport 2 HD' },
+  { code: 'AzamSport3', id: 'CH-a8f7959c-f424-4064-8b71-6c125da488ff', name: 'Azam Sport 3 HD' },
+  { code: 'AzamSport4', id: '6a2d199d6730074e79921e4d', name: 'Azam Sport 4 HD' },
+  { code: 'AzamSport5', id: '6a9e852599621f1ba92289cb', name: 'Azam sport 5' },
+  { code: 'SinemaZetu', id: '688cb98063a66635c9fd42ec', name: 'Sinema Zetu' },
+  { code: 'UTV',        id: 'CH-bb01e6a9-65ce-45e7-8da2-16be5aec6acc', name: 'UTV' },
+  { code: 'AzamOne',    id: '6880e97da5050961320d1557', name: 'Azam One' },
+  { code: 'AzamTwo',    id: '6a4a247f06c6bb2b483bc570', name: 'Azam Two' },
+];
+
+async function syncAzamEpgToFirestore() {
+  const db = getFirestore();
+  const now = Date.now();
+  let totalSaved = 0;
+
+  const channelsSnap = await db.collection('channels').get();
+  const channelMap = new Map();
+  channelsSnap.docs.forEach((docSnap) => {
+    const data = docSnap.data();
+    const name = (data.name || '').toLowerCase().trim();
+    channelMap.set(name, docSnap.id);
+  });
+
+  for (const ch of AZAM_EPG_CHANNELS) {
+    const timestamps = [now, now + 86400000]; // Today & Tomorrow
+    const channelEvents = [];
+
+    for (const ts of timestamps) {
+      const url = `${EPG_BASE_URL}/content-detail-service/pub/v1/channel-day/${ch.id}/${ts}`;
+      try {
+        const resp = await fetch(url, {
+          headers: {
+            'local': 'TZ',
+            'language': 'eng',
+            'languageCode': 'eng',
+            'platform': 'WEB',
+            'tenant_identifier': 'master',
+            'x-api-key': 'ed6becd6cd33',
+            'X-TIMEZONE': 'GMT+0300',
+            'Origin': 'https://web.azamtvmax.com',
+            'Referer': 'https://web.azamtvmax.com/',
+          },
+        });
+
+        if (resp.ok) {
+          const json = await resp.json();
+          const events = json?.data?.meta?.channelDay || [];
+          channelEvents.push(...events);
+        }
+      } catch (err) {
+        logger.warn(`Failed fetching EPG for ${ch.name}`, { error: err.message });
+      }
+    }
+
+    if (!channelEvents.length) continue;
+
+    // Deduplicate
+    const seen = new Set();
+    const uniqueEvents = [];
+    for (const ev of channelEvents) {
+      const key = ev.eventId || `${ev.eventStartUtc}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueEvents.push(ev);
+      }
+    }
+
+    // Resolve channel Firestore doc ID
+    const chLower = ch.name.toLowerCase().trim();
+    let matchedDocId = channelMap.get(chLower) || '';
+    if (!matchedDocId) {
+      for (const [cName, cId] of channelMap.entries()) {
+        if (cName.includes(chLower) || chLower.includes(cName)) {
+          matchedDocId = cId;
+          break;
+        }
+      }
+    }
+
+    let batch = db.batch();
+    let opCount = 0;
+
+    for (const ev of uniqueEvents) {
+      const title = (ev.title || ev.defaultTitle || '').trim();
+      if (!title) continue;
+
+      const s = new Date(ev.eventStartUtc);
+      const e = new Date(ev.eventEndUtc || ev.eventStartUtc);
+      const dateStr = s.toISOString().split('T')[0];
+      const durationMs = ev.duration || (ev.eventEndUtc ? ev.eventEndUtc - ev.eventStartUtc : 3600000);
+      const durationMin = Math.round(durationMs / 60000);
+
+      const fmt = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      const timeLabel = `${fmt(s)} - ${fmt(e)}`;
+
+      const boxCover = ev.boxCoverImage || ev.posterImage;
+      const thumbnail = boxCover
+        ? boxCover.startsWith('http')
+          ? boxCover
+          : `${EPG_IMAGE_BASE_URL}/${boxCover}`
+        : null;
+      const isLive =
+        (now >= ev.eventStartUtc && now <= (ev.eventEndUtc || ev.eventStartUtc)) ||
+        ev.live === true ||
+        title.toLowerCase().includes('live');
+
+      const programDoc = {
+        id: ev.eventId || `${ch.code}_${ev.eventStartUtc}`,
+        channelId: matchedDocId || ch.code,
+        channelDocId: matchedDocId || null,
+        channelCode: ch.code,
+        channelGuid: ch.id,
+        channelName: ch.name,
+        title: title,
+        description: (ev.description || title).trim(),
+        category: ev.genres?.primary?.[0]?.genre?.[0] || 'Sports',
+        startTime: s.toISOString(),
+        endTime: e.toISOString(),
+        timeLabel: timeLabel,
+        duration: durationMin,
+        date: dateStr,
+        thumbnail: thumbnail,
+        rating: 'General',
+        isLive: isLive,
+        language: ev.language || 'Swahili',
+        source: 'azam-live',
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+
+      const docRef = db.collection('channel_programs').doc(programDoc.id);
+      batch.set(docRef, programDoc, { merge: true });
+      opCount++;
+      totalSaved++;
+
+      if (opCount >= 450) {
+        await batch.commit();
+        batch = db.batch();
+        opCount = 0;
+      }
+    }
+
+    if (opCount > 0) {
+      await batch.commit();
+    }
+  }
+
+  await db.doc('epg_sync_status/azam').set(
+    {
+      lastSync: FieldValue.serverTimestamp(),
+      totalPrograms: totalSaved,
+      status: 'success',
+    },
+    { merge: true }
+  );
+
+  return totalSaved;
+}
+
+exports.syncEpgPrograms = onSchedule(
+  {
+    schedule: 'every 4 hours',
+    timeoutSeconds: 300,
+    memory: '512MiB',
+    region: 'us-central1',
+    retryCount: 1,
+  },
+  async () => {
+    try {
+      const count = await syncAzamEpgToFirestore();
+      logger.info('Auto-synced EPG programs', { count });
+    } catch (err) {
+      logger.error('Scheduled EPG sync failed', { error: err.message });
+      throw err;
+    }
+  }
+);
+
+exports.syncEpgProgramsHttp = onRequest(
+  {
+    timeoutSeconds: 300,
+    memory: '512MiB',
+    region: 'us-central1',
+    cors: true,
+  },
+  async (_req, res) => {
+    try {
+      const count = await syncAzamEpgToFirestore();
+      res.status(200).json({ ok: true, count });
+    } catch (err) {
+      logger.error('Manual EPG sync failed', { error: err.message });
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+);
+
 

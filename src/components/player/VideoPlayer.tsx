@@ -13,6 +13,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import CastButton from './CastButton';
 import QualitySelector, { QualityOption } from './QualitySelector';
+import { buildStreamUrl } from '@/lib/streamUtils';
 
 declare global {
   interface Window {
@@ -131,6 +132,8 @@ export default function VideoPlayer({
   const shakaRef = useRef<any>(null);
   const hlsRef = useRef<any>(null);
   const hideControlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   const [muted, setMuted] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -239,9 +242,17 @@ export default function VideoPlayer({
           manifest: { retryParameters: { maxAttempts: 5, baseDelay: 500 } },
         });
 
-        const dashUrl = token
-          ? `${channel.url}${channel.url.includes('?') ? '&' : '?'}cdntoken=${token}`
-          : channel.url;
+        const netEngine = player.getNetworkingEngine();
+        if (netEngine) {
+          netEngine.registerRequestFilter((_type: any, request: any) => {
+            const currentToken = tokenRef.current;
+            if (request && Array.isArray(request.uris)) {
+              request.uris = request.uris.map((uri: string) => buildStreamUrl(uri, currentToken));
+            }
+          });
+        }
+
+        const dashUrl = buildStreamUrl(channel.url, token);
         await player.load(dashUrl);
 
         const variants = player.getVariantTracks() as any[];
@@ -311,15 +322,16 @@ export default function VideoPlayer({
             }
           });
 
-          hls.loadSource(channel.url);
+          const playSource = buildStreamUrl(channel.url, token);
+          hls.loadSource(playSource);
           hls.attachMedia(video);
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          video.src = channel.url;
+          video.src = buildStreamUrl(channel.url, token);
           video.load();
           video.play().catch(() => {});
           setLoading(false);
         } else {
-          video.src = channel.url;
+          video.src = buildStreamUrl(channel.url, token);
           video.load();
           video.play().catch(() => {});
           setLoading(false);
@@ -469,9 +481,7 @@ export default function VideoPlayer({
     }
   };
 
-  const streamUrl = token
-    ? `${channel.url}${channel.url.includes('?') ? '&' : '?'}cdntoken=${token}`
-    : channel.url;
+  const streamUrl = buildStreamUrl(channel.url, token);
   const streamType =
     channel.type === 'dash' || channel.url.includes('.mpd') ? 'dash' : 'hls';
 

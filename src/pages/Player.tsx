@@ -19,7 +19,9 @@ import ChannelMeta from '@/components/player/ChannelMeta';
 import RecommendedChannels from '@/components/player/RecommendedChannels';
 import PlayerControls from '@/components/player/PlayerControls';
 import LiveReactions from '@/components/player/LiveReactions';
+import EPGGuide from '@/components/player/EPGGuide';
 import { Play } from 'lucide-react';
+import { buildStreamUrl } from '@/lib/streamUtils';
 
 declare global {
   interface Window { shaka: any; Hls: any; }
@@ -127,6 +129,10 @@ export default function Player() {
   const [qualityOptions, setQualityOptions] = useState<QualityOption[]>([]);
   const [currentQuality, setCurrentQuality] = useState<number>(-1); // -1 = Auto
 
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const hasStartedPlaybackRef = useRef(false);
+
   // Real-time subscription listener
   useEffect(() => {
     let unsubSubs: any = null;
@@ -176,11 +182,20 @@ export default function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Reset playback start state on channel ID switch
+  useEffect(() => {
+    hasStartedPlaybackRef.current = false;
+  }, [id]);
+
   useEffect(() => {
     if (!channel || !videoRef.current) return;
-    if (!showPaywall) startPlayback();
+    if (showPaywall) return;
+    if (!hasStartedPlaybackRef.current) {
+      hasStartedPlaybackRef.current = true;
+      startPlayback();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channel, token]);
+  }, [channel, token, showPaywall]);
 
   /**
    * Live-subscribe to the `tokens/global` Firestore doc. A Cloud Function
@@ -344,6 +359,24 @@ export default function Player() {
         }
       }
 
+      // 4. Fallback directly to upstream API if still missing
+      if (!tokenValue) {
+        try {
+          const directRes = await fetch('https://www.tweve.online/api/cdn-token');
+          if (directRes.ok) {
+            const raw = await directRes.text();
+            try {
+              const j = JSON.parse(raw);
+              tokenValue = j.token || j.value || j.cdntoken || j.data || '';
+            } catch {
+              tokenValue = raw;
+            }
+          }
+        } catch (directErr) {
+          console.warn("Direct upstream token fallback error:", directErr);
+        }
+      }
+
       if (!tokenValue) {
         tokenValue = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJleHAiOjE3Nzc4NDUwMjgsInNpcCI6IjMuMTcyLjUuNDcifQ.snuae7n7AChoZmOaWPh-Pd4RdyC40ZGkbyXi5rmyu1smaFnKHwSaAC4jx_dWPx-06Ed8wEwe7CqvoukqgV_NmA";
       }
@@ -362,6 +395,7 @@ export default function Player() {
   };
 
   const cleanup = () => {
+    hasStartedPlaybackRef.current = false;
     if (shakaRef.current) { try { shakaRef.current.destroy(); } catch {} shakaRef.current = null; }
     if (hlsRef.current) { try { hlsRef.current.destroy(); } catch {} hlsRef.current = null; }
     if (videoRef.current) { videoRef.current.src = ''; videoRef.current.load(); }
@@ -481,9 +515,17 @@ export default function Player() {
           setAudioTracks(tracks.filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
         });
 
-        const dashUrl = token
-          ? `${channel.url}${channel.url.includes('?') ? '&' : '?'}cdntoken=${token}`
-          : channel.url;
+        const netEngine = player.getNetworkingEngine();
+        if (netEngine) {
+          netEngine.registerRequestFilter((_type: any, request: any) => {
+            const currentToken = tokenRef.current;
+            if (request && Array.isArray(request.uris)) {
+              request.uris = request.uris.map((uri: string) => buildStreamUrl(uri, currentToken));
+            }
+          });
+        }
+
+        const dashUrl = buildStreamUrl(channel.url, token);
 
         await player.load(dashUrl);
         setAudioTracks(player.getVariantTracks().filter((t: any, i: any, self: any) => self.findIndex((x: any) => x.language === t.language) === i));
@@ -543,15 +585,16 @@ export default function Player() {
             }
           });
 
-          hls.loadSource(channel.url);
+          const playSource = buildStreamUrl(channel.url, token);
+          hls.loadSource(playSource);
           hls.attachMedia(video);
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          video.src = channel.url;
+          video.src = buildStreamUrl(channel.url, token);
           video.load();
           video.play().catch(() => {});
           setLoading(false);
         } else {
-          video.src = channel.url;
+          video.src = buildStreamUrl(channel.url, token);
           video.load();
           video.play().catch(() => {});
           setLoading(false);
@@ -869,6 +912,7 @@ export default function Player() {
           <>
             <LiveReactions channelId={channel.id} showReactions={(channel as any).show_reactions !== false} />
             <ChannelMeta channel={channel} />
+            <EPGGuide channelId={channel.id} channelName={channel.name} />
             <RecommendedChannels currentId={channel.id} category={channel.category} />
           </>
         )}

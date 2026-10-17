@@ -8,7 +8,7 @@ import AdminLayout from '@/components/AdminLayout';
 import {
   Plus, Trash2, Edit2, X, Upload, Tv, Globe, LayoutGrid, Check, Info,
   Lock, Unlock, Zap, Search, ArrowUp, ArrowDown, Heart, HeartOff,
-  Eye, EyeOff, SlidersHorizontal, ArrowUpDown, Filter
+  Eye, EyeOff, SlidersHorizontal, ArrowUpDown, Filter, Calendar
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,6 +28,16 @@ interface Channel {
   sort_order: number;
   active: boolean;
   show_reactions?: boolean;
+}
+
+function cleanChannelUrl(rawUrl: string): string {
+  if (!rawUrl) return '';
+  return rawUrl
+    .replace(/\/tok_[^/]+/, '')
+    .replace(/([?&])cdntoken=[^&#]*/g, '$1')
+    .replace(/\?&/, '?')
+    .replace(/[?&]$/, '')
+    .trim();
 }
 
 const emptyForm = {
@@ -63,6 +73,24 @@ export default function AdminChannels() {
   const [bulkPreview, setBulkPreview] = useState<Partial<Channel>[]>([]);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const [syncingEpg, setSyncingEpg] = useState(false);
+
+  const handleSyncEpg = async () => {
+    setSyncingEpg(true);
+    try {
+      const res = await fetch('https://us-central1-revontech-6c62d.cloudfunctions.net/syncEpgProgramsHttp');
+      if (res.ok) {
+        const j = await res.json();
+        alert(`Hongera! Ratiba ya vipindi (EPG) imesasishwa kikamilifu! Vipindi: ${j.count || 0}`);
+      } else {
+        alert("Imeshindwa kusasisha ratiba kupitia seva. Hakikisha mtandao uko sawa.");
+      }
+    } catch (e: any) {
+      alert("Hitilafu: " + (e.message || "Unknown error"));
+    } finally {
+      setSyncingEpg(false);
+    }
+  };
 
   useEffect(() => { fetchChannels(); }, []);
 
@@ -153,8 +181,10 @@ export default function AdminChannels() {
 
   const handleSave = async () => {
     setLoading(true);
+    const sanitizedUrl = cleanChannelUrl(form.url);
     const payload = {
       ...form,
+      url: sanitizedUrl,
       active: form.active !== false,
       show_reactions: form.show_reactions !== false,
       updated_at: serverTimestamp()
@@ -338,7 +368,7 @@ export default function AdminChannels() {
         const urlValue = item.url || item.link || item.stream || item.streamUrl || item.stream_url || '';
         return {
           name: item.name || item.title || item.label || 'Kituo ' + (i + 1),
-          url: urlValue,
+          url: cleanChannelUrl(urlValue),
           img_url: item.img_url || item.logo || item.image || item.thumbnail || '',
           category: item.category || item.group || 'General',
           type: item.type || (urlValue.includes('.mpd') ? 'dash' : 'hls'),
@@ -421,6 +451,15 @@ export default function AdminChannels() {
           >
             <ArrowUpDown className="w-3.5 h-3.5 mr-1.5" />
             {reorderMode ? 'Funga Upangaji' : 'Panga Vituo'}
+          </Button>
+          <Button
+            onClick={handleSyncEpg}
+            disabled={syncingEpg}
+            variant="outline"
+            className="text-xs border-purple-500/50 text-purple-400 hover:bg-purple-500/10 h-9 px-3"
+          >
+            <Calendar className={`w-3.5 h-3.5 mr-1.5 ${syncingEpg ? 'animate-spin' : ''}`} />
+            {syncingEpg ? 'Inasasisha EPG...' : 'Sawazisha Ratiba (EPG)'}
           </Button>
           <Button
             onClick={() => setShowBulk(true)}

@@ -139,6 +139,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+    match /channel_programs/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
     match /plans/{docId} {
       allow read: if true;
       allow write: if isAdmin();

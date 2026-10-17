@@ -347,13 +347,17 @@ class PlayerActivity : AppCompatActivity() {
         val urlString = channel?.url ?: ""
         val isDash = streamType == "dash" || streamType == "shaka" || urlString.contains(".mpd", true)
 
-        // Match website exactly: Apply CDN token ONLY for DASH streams
-        val baseUrl = channel?.url ?: ""
+        // Match website exactly: Strip any embedded /tok_.../ and apply CDN token ONLY for DASH streams
+        var cleanBase = (channel?.url ?: "").replace(Regex("/tok_[^/]+"), "")
+        cleanBase = cleanBase.replace(Regex("[?&]cdntoken=[^&#]*"), "")
+            .replace("?&", "?")
+            .replace(Regex("[?&]$"), "")
+
         val playUrl = if (isDash && cdnToken.isNotEmpty()) {
-            val connector = if (baseUrl.contains("?")) "&" else "?"
-            "$baseUrl${connector}cdntoken=$cdnToken"
+            val connector = if (cleanBase.contains("?")) "&" else "?"
+            "$cleanBase${connector}cdntoken=$cdnToken"
         } else {
-            baseUrl
+            cleanBase
         }
 
         // Extract RAW Kid and Key

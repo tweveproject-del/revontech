@@ -1,6 +1,7 @@
 import { Cast } from 'lucide-react';
 import { useCastFramework } from '@/hooks/useCastFramework';
 import { useTranslation } from '@/lib/i18n';
+import { buildStreamUrl } from '@/lib/streamUtils';
 
 interface CastButtonProps {
   channel: {
@@ -37,9 +38,7 @@ export default function CastButton({ channel, token }: CastButtonProps) {
       const session = context.getCurrentSession();
       if (!session) return;
 
-      const streamUrl = token
-        ? `${channel.url}${channel.url.includes('?') ? '&' : '?'}cdntoken=${token}`
-        : channel.url;
+      const streamUrl = buildStreamUrl(channel.url, token);
       const contentType =
         channel.type === 'dash' || channel.url.includes('.mpd')
           ? 'application/dash+xml'
