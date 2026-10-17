@@ -22,6 +22,7 @@ import LiveReactions from '@/components/player/LiveReactions';
 import EPGGuide from '@/components/player/EPGGuide';
 import { Play } from 'lucide-react';
 import { buildStreamUrl } from '@/lib/streamUtils';
+import { getCdnToken } from '@/lib/tokenService';
 
 declare global {
   interface Window { shaka: any; Hls: any; }
@@ -310,81 +311,22 @@ export default function Player() {
 
   const fetchChannelAndToken = async () => {
     try {
-      let tokenValue = '';
-      try {
-        // 1. Direct doc lookup on tokens/global
-        const gSnap = await getDoc(doc(db, 'tokens', 'global'));
-        if (gSnap.exists() && gSnap.data()?.value) {
-          tokenValue = (gSnap.data().value || '').toString().trim();
-        }
+      const [tokenResult, channelSnap] = await Promise.all([
+        getCdnToken().catch((e) => {
+          console.warn("getCdnToken error:", e);
+          return { token: '', cdnHost: '' };
+        }),
+        getDoc(doc(db, 'channels', id!)).catch((e) => {
+          console.error("Channel getDoc error:", e);
+          return null;
+        })
+      ]);
 
-        // 2. Fallback to latest doc in tokens collection
-        if (!tokenValue) {
-          const tokenSnap = await getDocs(collection(db, 'tokens'));
-          if (!tokenSnap.empty) {
-            const allTokens = tokenSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-            allTokens.sort((a: any, b: any) => {
-              const ta = a.updated_at?.toDate ? a.updated_at.toDate().getTime() : (a.updated_at ? new Date(a.updated_at).getTime() : 0);
-              const tb = b.updated_at?.toDate ? b.updated_at.toDate().getTime() : (b.updated_at ? new Date(b.updated_at).getTime() : 0);
-              return tb - ta;
-            });
-            tokenValue = (allTokens[0] as any).value || '';
-          }
-        }
-      } catch (err) {
-        console.error("Error fetching Firestore tokens:", err);
+      if (tokenResult?.token) {
+        setToken(tokenResult.token.trim());
       }
 
-      if (!tokenValue && tweveDb) {
-        try {
-          const rtdbSnap = await get(ref(tweveDb, 'tokens/global'));
-          if (rtdbSnap.exists()) tokenValue = rtdbSnap.val()?.value || '';
-        } catch (err) {
-          console.error("Error fetching RTDB token:", err);
-        }
-      }
-
-      // 3. If token is still missing, trigger auto token fetch
-      if (!tokenValue) {
-        try {
-          const res = await fetch('https://us-central1-revontech-6c62d.cloudfunctions.net/refreshCdnTokenHttp');
-          if (res.ok) {
-            const freshDoc = await getDoc(doc(db, 'tokens', 'global'));
-            if (freshDoc.exists() && freshDoc.data()?.value) {
-              tokenValue = freshDoc.data().value;
-            }
-          }
-        } catch (autoErr) {
-          console.warn("Auto-fetch token fallback error:", autoErr);
-        }
-      }
-
-      // 4. Fallback directly to upstream API if still missing
-      if (!tokenValue) {
-        try {
-          const directRes = await fetch('https://www.tweve.online/api/cdn-token');
-          if (directRes.ok) {
-            const raw = await directRes.text();
-            try {
-              const j = JSON.parse(raw);
-              tokenValue = j.token || j.value || j.cdntoken || j.data || '';
-            } catch {
-              tokenValue = raw;
-            }
-          }
-        } catch (directErr) {
-          console.warn("Direct upstream token fallback error:", directErr);
-        }
-      }
-
-      if (!tokenValue) {
-        tokenValue = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJleHAiOjE3Nzc4NDUwMjgsInNpcCI6IjMuMTcyLjUuNDcifQ.snuae7n7AChoZmOaWPh-Pd4RdyC40ZGkbyXi5rmyu1smaFnKHwSaAC4jx_dWPx-06Ed8wEwe7CqvoukqgV_NmA";
-      }
-
-      setToken(tokenValue.trim());
-
-      const channelSnap = await getDoc(doc(db, 'channels', id!));
-      if (channelSnap.exists()) {
+      if (channelSnap && channelSnap.exists()) {
         setChannel({ id: channelSnap.id, ...channelSnap.data() } as Channel);
       } else {
         console.error("Channel not found!");

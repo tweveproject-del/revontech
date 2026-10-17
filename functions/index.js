@@ -22,7 +22,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 initializeApp();
 
-const TOKEN_URL = 'https://www.tweve.online/api/cdn-token';
+const TOKEN_URL = 'https://www.tweve.online/api/cdn-token?key=twv_MHHEAjtKJBwCsjk3aMinGOwX';
 const TOKEN_DOC_PATH = 'tokens/global';
 
 /** Parse a raw response body (JSON or plain text) into a clean token string. */

@@ -42,6 +42,10 @@ export default defineConfig(({ mode }) => ({
           'local': 'tz',
           'tenantCode': 'azamtv'
         }
+      },
+      '/api/cdn-token': {
+        target: 'https://www.tweve.online',
+        changeOrigin: true
       }
     }
   },
