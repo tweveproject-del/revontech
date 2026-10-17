@@ -246,7 +246,9 @@ export default function Player() {
           clearInterval(timer);
           setTrialDone(true);
           setShowPaywall(true);
-          cleanup();
+          if (videoRef.current) {
+            videoRef.current.pause();
+          }
           return 0;
         }
         return prev - 1;
@@ -907,8 +909,12 @@ export default function Player() {
                     setShowPaywall(false);
                     setTrialDone(false);
                     setTrialLeft(30);
-                    hasStartedPlaybackRef.current = false;
-                    startPlayback();
+                    if (videoRef.current && videoRef.current.paused) {
+                      videoRef.current.play().catch(() => {});
+                    } else if (!hasStartedPlaybackRef.current) {
+                      hasStartedPlaybackRef.current = true;
+                      startPlayback();
+                    }
                   }}
                   className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors mb-2 press tap-safe"
                 >
