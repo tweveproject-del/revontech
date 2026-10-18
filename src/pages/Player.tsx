@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { collection, query, where, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,7 +13,6 @@ import CastButton from '@/components/player/CastButton';
 import ChannelMeta from '@/components/player/ChannelMeta';
 import RecommendedChannels from '@/components/player/RecommendedChannels';
 import LiveReactions from '@/components/player/LiveReactions';
-import EPGGuide from '@/components/player/EPGGuide';
 import UniversalPlayer from '@/components/player/UniversalPlayer';
 import { getCdnToken } from '@/lib/tokenService';
 
@@ -211,7 +210,34 @@ export default function Player() {
           <div className="px-4 py-4 space-y-6">
             <ChannelMeta channel={channel} />
             <LiveReactions channelId={channel.id} showReactions={(channel as any).show_reactions !== false} />
-            <EPGGuide channelId={channel.id} channelName={channel.name} />
+            
+            {/* Live Matches Discovery Card */}
+            <Link
+              to="/livetv"
+              className="block p-3.5 rounded-2xl glass hover-lift border border-red-500/25 bg-gradient-to-r from-red-950/20 via-card to-card press tap-safe"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/30 flex items-center justify-center shrink-0">
+                  <span className="text-xl">⚽</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="font-black text-sm text-foreground">Mechi za Live (Live Matches)</p>
+                    <span className="flex items-center gap-1 text-[9px] font-black text-red-400 bg-red-500/20 border border-red-500/30 px-1.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                      LIVE
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate">
+                    Tazama mechi zote za leo live bila kikomo
+                  </p>
+                </div>
+                <span className="text-xs font-black text-primary px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 shrink-0">
+                  FUNGUA &rarr;
+                </span>
+              </div>
+            </Link>
+
             <RecommendedChannels currentId={channel.id} category={channel.category} />
           </div>
         )}

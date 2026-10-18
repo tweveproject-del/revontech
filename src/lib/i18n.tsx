@@ -10,6 +10,8 @@ export type Lang = 'sw' | 'en';
 const dict: Record<string, Record<Lang, string>> = {
   // Nav & menu
   home: { sw: 'Nyumbani', en: 'Home' },
+  live_matches: { sw: 'Mechi za Live', en: 'Live Matches' },
+  view_packages: { sw: 'Angalia Vifurushi', en: 'View Packages' },
   movies: { sw: 'Movies', en: 'Movies' },
   notifications: { sw: 'Arifa', en: 'Notifications' },
   pay: { sw: 'Lipia', en: 'Subscribe' },

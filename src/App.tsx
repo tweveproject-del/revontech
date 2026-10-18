@@ -21,6 +21,7 @@ import AppDownload from "./pages/AppDownload";
 import Referral from "./pages/Referral";
 import Movies from "./pages/Movies";
 import MovieDetail from "./pages/MovieDetail";
+import LiveMatches from "./pages/LiveMatches";
 
 const queryClient = new QueryClient();
 
@@ -39,6 +40,9 @@ const App = () => (
               <Route path="/login" element={<Login />} />
               <Route path="/player/:id" element={<Player />} />
               <Route path="/payment" element={<Payment />} />
+              <Route path="/packages" element={<Payment />} />
+              <Route path="/livetv" element={<LiveMatches />} />
+              <Route path="/matches" element={<LiveMatches />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/notifications" element={<Notifications />} />
               <Route path="/referral" element={<Referral />} />

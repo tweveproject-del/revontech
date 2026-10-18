@@ -15,6 +15,7 @@ import {
   Film,
   Instagram,
   Music2,
+  Trophy,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTranslation } from '@/lib/i18n';
@@ -210,6 +211,14 @@ export default function Header() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2">
+            <Link
+              to="/livetv"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600/15 border border-red-500/30 text-red-400 text-xs font-black press tap-safe hover:bg-red-600/25 transition-colors"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+              <span className="hidden xs:inline">MECHI</span> LIVE
+            </Link>
+
             <LanguageToggle variant="icon" />
 
             <button
@@ -328,6 +337,7 @@ export default function Header() {
               <nav className="space-y-1 px-3">
                 {[
                   { to: '/', icon: Home, label: t('home') },
+                  { to: '/livetv', icon: Trophy, label: 'Mechi za Live', badge: 'LIVE' },
                   ...(settings?.movies_enabled !== false ? [{ to: '/movies', icon: Film, label: t('movies') }] : []),
                   { to: '/notifications', icon: Bell, label: t('notifications') },
                   { to: '/payment', icon: CreditCard, label: t('pay') },
@@ -350,7 +360,12 @@ export default function Header() {
                       <item.icon
                         className={`w-5 h-5 ${active ? 'text-primary' : 'text-muted-foreground'}`}
                       />{' '}
-                      {item.label}
+                      <span className="flex-1 text-left">{item.label}</span>
+                      {item.badge && (
+                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-red-600 text-white animate-pulse">
+                          {item.badge}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}

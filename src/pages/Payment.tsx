@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { collection, query, getDocs, addDoc, serverTimestamp, doc, onSnapshot, getDoc, updateDoc, where, increment } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -123,6 +123,7 @@ async function creditReferrerOnClientPurchase(buyerUid: string, buyerName: strin
 
 export default function Payment() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, profile, refreshProfile } = useAuth();
   const activeInterval = useRef<any>(null);
   const [plans, setPlans] = useState<DBPlan[]>([]);
@@ -201,6 +202,16 @@ export default function Payment() {
         });
         fetched.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
         setPlans(fetched);
+
+        const targetKey = searchParams.get('plan');
+        if (targetKey) {
+          const match = fetched.find(p => p.plan_key === targetKey || p.name.toLowerCase().includes(targetKey.toLowerCase()));
+          if (match) setSelected(match.plan_key);
+          else if (fetched.length > 0) setSelected(fetched[0].plan_key);
+        } else if (fetched.length > 0 && !selected) {
+          const pop = fetched.find(p => p.popular) || fetched[0];
+          setSelected(pop.plan_key);
+        }
 
         // Fetch API Keys
         const docRef = doc(db, 'settings', 'general_settings');

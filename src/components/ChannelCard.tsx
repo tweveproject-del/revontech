@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Tv2 } from 'lucide-react';
-import { hasEpgSupport } from '@/lib/epgService';
 
 export interface ChannelCardData {
   id: string;
@@ -62,11 +61,6 @@ export default function ChannelCard({ ch }: ChannelCardProps) {
 
       <div className="px-3 py-2.5 border-t border-border/40 flex items-center justify-between gap-1.5">
         <p className="text-[13px] font-bold text-foreground truncate leading-tight flex-1">{ch.name}</p>
-        {hasEpgSupport(ch.name) && (
-          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-primary/20 text-primary border border-primary/30 tracking-tight shrink-0">
-            RATIBA
-          </span>
-        )}
       </div>
     </Link>
   );

@@ -1,7 +1,44 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Settings, Volume2, Maximize, Play, Pause, ChevronUp, Lock, Zap, ArrowRight } from 'lucide-react';
+import { Settings, Volume2, Maximize, Play, Pause, ChevronUp, Lock, Zap, ArrowRight, Crown, Check, Sparkles, X, CreditCard, ShieldCheck } from 'lucide-react';
 import './UniversalPlayer.css';
 import { getCdnToken } from '../../lib/tokenService';
+import { db } from '../../lib/firebase';
+import { collection, query, getDocs } from 'firebase/firestore';
+
+const DEFAULT_PLAYER_PLANS = [
+    {
+        plan_key: 'siku_1',
+        name: 'Siku 1',
+        amount: 1000,
+        currency: 'TZS',
+        duration_days: 1,
+        popular: false
+    },
+    {
+        plan_key: 'wiki_1',
+        name: 'Wiki 1',
+        amount: 3000,
+        currency: 'TZS',
+        duration_days: 7,
+        popular: false
+    },
+    {
+        plan_key: 'mwezi_1',
+        name: 'Mwezi 1',
+        amount: 8000,
+        currency: 'TZS',
+        duration_days: 30,
+        popular: true
+    },
+    {
+        plan_key: 'miezi_3',
+        name: 'Miezi 3',
+        amount: 20000,
+        currency: 'TZS',
+        duration_days: 90,
+        popular: false
+    }
+];
 
 /**
  * UniversalPlayer — Enhanced with professional UI components
@@ -92,10 +129,42 @@ const UniversalPlayer = ({
     const [retryCount, setRetryCount] = useState(0);
     const [internalError, setInternalError] = useState(null);
     const [showPaywall, setShowPaywall] = useState(false);
+    const [showPackagesDialog, setShowPackagesDialog] = useState(false);
+    const [availablePlans, setAvailablePlans] = useState(DEFAULT_PLAYER_PLANS);
+    const [selectedPlanKey, setSelectedPlanKey] = useState('mwezi_1');
     const [trialTimeLeft, setTrialTimeLeft] = useState(30);
     const [shakaLoaded, setShakaLoaded] = useState(false);
     const [needsUnmute, setNeedsUnmute] = useState(false);
     const [showTapToPlay, setShowTapToPlay] = useState(false);
+
+    // Fetch active plans for Package Dialog
+    useEffect(() => {
+        let isCancelled = false;
+        const loadPlans = async () => {
+            if (!db) return;
+            try {
+                const q = query(collection(db, 'plans'));
+                const snap = await getDocs(q);
+                const fetched = [];
+                snap.forEach(d => {
+                    const data = d.data();
+                    if (data.active !== false) {
+                        fetched.push({ id: d.id, ...data });
+                    }
+                });
+                if (!isCancelled && fetched.length > 0) {
+                    fetched.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+                    setAvailablePlans(fetched);
+                    const pop = fetched.find(p => p.popular) || fetched[0];
+                    if (pop) setSelectedPlanKey(pop.plan_key || pop.name);
+                }
+            } catch (err) {
+                console.warn('[UniversalPlayer] Error fetching plans:', err);
+            }
+        };
+        loadPlans();
+        return () => { isCancelled = true; };
+    }, []);
     
     // New UI state
     const [showSettings, setShowSettings] = useState(false);
@@ -1049,25 +1118,144 @@ const UniversalPlayer = ({
                         </div>
                     )}
 
-                    {/* Trial Badge */}
-                    {requiresPayment && !isPremium && !showPaywall && (
-                        <div className="trial-badge">
+                    {/* Trial Badge with Quick View Packages button */}
+                    {requiresPayment && !isPremium && !showPaywall && !showPackagesDialog && (
+                        <div
+                            className="trial-badge"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setShowPackagesDialog(true);
+                            }}
+                            title="Bofya kuangalia vifurushi"
+                        >
                             <div className="trial-dot"></div>
                             <span className="trial-text">Trial: {trialTimeLeft}s left</span>
+                            <span className="trial-cta">Angalia Vifurushi &rarr;</span>
                         </div>
                     )}
 
-                    {/* Paywall Overlay */}
-                    {showPaywall && (
-                        <div className="paywall-overlay">
-                            <div className="paywall-content">
-                                <div className="crown-icon">👑</div>
-                                <h2>Trial Period Ended</h2>
-                                <p>Join TweveStream Premium to watch full channels and movies without interruption.</p>
-                                <div className="paywall-actions">
-                                    <a href="/packages" className="btn-premium">View Packages</a>
-                                    <button className="btn-close" onClick={() => setShowPaywall(false)}>Close</button>
+                    {/* Modern UI/UX Paywall & Packages Dialog */}
+                    {(showPaywall || showPackagesDialog) && (
+                        <div
+                            className="paywall-overlay"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="paywall-card">
+                                {/* Close Button */}
+                                <button
+                                    className="paywall-dismiss-btn"
+                                    onClick={() => {
+                                        setShowPaywall(false);
+                                        setShowPackagesDialog(false);
+                                    }}
+                                    title="Funga"
+                                    aria-label="Funga"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+
+                                {/* Header with glowing VIP Crown */}
+                                <div className="paywall-header">
+                                    <div className="crown-glow-wrapper">
+                                        <div className="crown-ring"></div>
+                                        <div className="crown-icon">👑</div>
+                                    </div>
+                                    <span className="paywall-vip-pill">
+                                        <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
+                                        REVONTECH TV VIP
+                                    </span>
+                                    <h2 className="paywall-title">
+                                        {showPaywall ? 'Muda wa Majaribio Umeisha' : 'Vifurushi vya Premium'}
+                                    </h2>
+                                    <p className="paywall-desc">
+                                        Fungua vituo vyote 60+, mechi zote za live na sinema mpya bila kikwazo!
+                                    </p>
                                 </div>
+
+                                {/* Dynamic Plans Grid */}
+                                <div className="paywall-plans-grid">
+                                    {availablePlans.map((plan) => {
+                                        const isSelected = selectedPlanKey === (plan.plan_key || plan.name);
+                                        return (
+                                            <div
+                                                key={plan.plan_key || plan.id || plan.name}
+                                                className={`paywall-plan-item ${isSelected ? 'selected' : ''}`}
+                                                onClick={() => setSelectedPlanKey(plan.plan_key || plan.name)}
+                                            >
+                                                {plan.popular && (
+                                                    <span className="plan-badge-popular">
+                                                        POPULAR ⭐
+                                                    </span>
+                                                )}
+                                                <div className="plan-item-header">
+                                                    <div>
+                                                        <h4 className="plan-item-name">{plan.name}</h4>
+                                                        <span className="plan-item-duration">
+                                                            {plan.duration_days ? `${plan.duration_days} siku za access` : 'Bila kikomo'}
+                                                        </span>
+                                                    </div>
+                                                    <div className={`plan-radio ${isSelected ? 'checked' : ''}`}>
+                                                        {isSelected && <Check className="w-3.5 h-3.5" />}
+                                                    </div>
+                                                </div>
+                                                <div className="plan-item-price">
+                                                    <span className="price-amount">{Number(plan.amount).toLocaleString()}</span>
+                                                    <span className="price-currency">{plan.currency || 'TZS'}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Perks List */}
+                                <div className="paywall-features-list">
+                                    <div className="feature-item">
+                                        <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                                        <span>Vituo vyote 60+ (Azam Sports, Habari, Katuni)</span>
+                                    </div>
+                                    <div className="feature-item">
+                                        <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                                        <span>Mechi zote za Live bila kikwazo</span>
+                                    </div>
+                                    <div className="feature-item">
+                                        <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                                        <span>Ubora wa juu wa HD & Server zenye kasi</span>
+                                    </div>
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="paywall-actions">
+                                    <button
+                                        className="btn-pay-now"
+                                        onClick={() => {
+                                            const targetPlan = availablePlans.find(p => (p.plan_key || p.name) === selectedPlanKey) || availablePlans[0];
+                                            const pKey = targetPlan?.plan_key || selectedPlanKey || 'mwezi_1';
+                                            window.location.href = `/payment?plan=${encodeURIComponent(pKey)}`;
+                                        }}
+                                    >
+                                        <CreditCard className="w-5 h-5" />
+                                        <span>
+                                            LIPIA SASA ({(() => {
+                                                const current = availablePlans.find(p => (p.plan_key || p.name) === selectedPlanKey);
+                                                return current ? `${Number(current.amount).toLocaleString()} ${current.currency || 'TZS'}` : 'ENDELEA';
+                                            })()})
+                                        </span>
+                                        <ArrowRight className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        className="btn-close-subtle"
+                                        onClick={() => {
+                                            setShowPaywall(false);
+                                            setShowPackagesDialog(false);
+                                        }}
+                                    >
+                                        Endelea Baadaye
+                                    </button>
+                                </div>
+
+                                <p className="paywall-footnote">
+                                    🔒 Malipo salama ya papo hapo kupitia M-Pesa, Airtel Money, Tigo Pesa na HaloPesa.
+                                </p>
                             </div>
                         </div>
                     )}

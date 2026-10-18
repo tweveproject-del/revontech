@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, query, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { Tv2, AlertCircle, Film } from 'lucide-react';
+import { Tv2, AlertCircle, Film, Trophy } from 'lucide-react';
 import Header from '@/components/Header';
 import HeroSlider from '@/components/HeroSlider';
 import CategoryChips from '@/components/CategoryChips';
@@ -96,6 +96,35 @@ export default function Index() {
     <div className="min-h-screen pb-20">
       <Header />
       {!searchQuery && <HeroSlider />}
+
+      {/* Live Matches CTA banner */}
+      {!searchQuery && (
+        <Link
+          to="/livetv"
+          className="block mx-3 mt-4 mb-2 rounded-2xl overflow-hidden glass hover-lift press tap-safe border border-red-500/25 bg-gradient-to-r from-red-950/30 via-card to-card"
+        >
+          <div className="flex items-center gap-3 px-4 py-3">
+            <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/30 flex items-center justify-center flex-shrink-0">
+              <Trophy className="w-5 h-5 text-yellow-400" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="font-black text-sm text-foreground">Mechi za Live (Live Matches)</p>
+                <span className="flex items-center gap-1 text-[9px] font-black text-red-400 bg-red-500/20 border border-red-500/30 px-1.5 py-0.5 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                  LIVE
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground truncate">
+                Tazama mechi zote za leo live bila kikomo!
+              </p>
+            </div>
+            <div className="text-red-400 text-xs font-black px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/30 flex-shrink-0">
+              ANGALIA &rarr;
+            </div>
+          </div>
+        </Link>
+      )}
 
       {/* Movies CTA banner */}
       {!searchQuery && moviesEnabled && (
