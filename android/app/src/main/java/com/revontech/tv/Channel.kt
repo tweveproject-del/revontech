@@ -18,5 +18,8 @@ data class Channel(
     var drmKid: String = "",
     var drmKey: String = "",
     var drmClearKey: String = "",
-    var type: String = ""
+    var type: String = "",
+    var referer: String = "",
+    var backup_urls: ArrayList<String> = arrayListOf(),
+    var stream_labels: ArrayList<String> = arrayListOf()
 ) : Serializable

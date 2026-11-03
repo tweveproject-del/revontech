@@ -121,6 +121,30 @@ async function creditReferrerOnClientPurchase(buyerUid: string, buyerName: strin
   }
 }
 
+/**
+ * PressoPay signature helper:
+ * Canonical: [timestamp, nonce, method, path, body || ''].join('\n')
+ * HMAC-SHA256 hex encoded using browser Web Crypto API
+ */
+async function generatePresssoSignature(timestamp: string, nonce: string, method: string, path: string, body: string, secret: string): Promise<string> {
+  try {
+    const canonical = [timestamp, nonce, method, path, body || ''].join('\n');
+    const enc = new TextEncoder();
+    const key = await window.crypto.subtle.importKey(
+      'raw',
+      enc.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const sigBuf = await window.crypto.subtle.sign('HMAC', key, enc.encode(canonical));
+    return Array.from(new Uint8Array(sigBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (err) {
+    console.error("PressoPay signature generation error:", err);
+    return '';
+  }
+}
+
 export default function Payment() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -131,6 +155,7 @@ export default function Payment() {
   const [phone, setPhone] = useState((profile as any)?.phone || '');
   const [step, setStep] = useState<Step>('select');
   const [orderId, setOrderId] = useState('');
+  const [checkoutUrl, setCheckoutUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [plansLoading, setPlansLoading] = useState(true);
@@ -143,7 +168,10 @@ export default function Payment() {
     sonicpesaApiKey: '',
     sonicpesaSecretKey: '',
     snippeApiKey: '',
-    activeGateway: 'fastlipa'
+    pressopayKey: 'pk_rTSn5TpHh3p7S58Q',
+    pressopaySecret: 'sk_D1x_a-2cHnk4RMBGyLTVzzG3NCF_0_V60CXZj2mw040',
+    rotationCounter: 0,
+    activeGateway: 'snippe'
   });
 
   const grantPaidSubscription = async (subId: string, plan: DBPlan) => {
@@ -218,6 +246,13 @@ export default function Payment() {
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           const data = docSnap.data();
+          const pKey = data.pressopay_key && !data.pressopay_key.includes('pk_y9Yweg1nQsRNcE-m') 
+            ? data.pressopay_key 
+            : 'pk_rTSn5TpHh3p7S58Q';
+          const pSecret = data.pressopay_secret && !data.pressopay_secret.includes('pk_y9Yweg1nQsRNcE-m') 
+            ? data.pressopay_secret 
+            : 'sk_D1x_a-2cHnk4RMBGyLTVzzG3NCF_0_V60CXZj2mw040';
+
           setSettings({ 
             zenoApiKey: data.zeno_api_key || '',
             fastLipaToken: data.fastlipa_token || '',
@@ -226,7 +261,10 @@ export default function Payment() {
             sonicpesaApiKey: data.sonicpesa_api_key || '',
             sonicpesaSecretKey: data.sonicpesa_secret_key || '',
             snippeApiKey: data.snippe_api_key || '',
-            activeGateway: data.active_gateway || 'fastlipa'
+            pressopayKey: pKey.trim(),
+            pressopaySecret: pSecret.trim(),
+            rotationCounter: Number(data.rotation_counter) || 0,
+            activeGateway: data.active_gateway || 'snippe'
           });
         }
       } catch (err) {
@@ -294,15 +332,36 @@ export default function Payment() {
 
     try {
       const orderId = `RT_${Date.now()}`;
+
+      // 2:1 Rotation: Turn 1 (0) & Turn 2 (1) -> activeGateway; Turn 3 (2) -> pressopay
+      const localCount = parseInt(localStorage.getItem('revon_rotation_counter') || '0', 10);
+      const currentCount = Math.max(localCount, Number(settings.rotationCounter || 0));
+      const activeGw = (settings.activeGateway || 'snippe').toLowerCase();
+      const effectiveGateway = (currentCount % 3 === 2) ? 'pressopay' : activeGw;
+
+      localStorage.setItem('revon_rotation_counter', String(currentCount + 1));
+      setSettings(prev => ({ ...prev, rotationCounter: currentCount + 1 }));
+
+      // Global admin tracking in Firestore
+      try {
+        await updateDoc(doc(db, 'settings', 'general_settings'), {
+          rotation_counter: increment(1),
+          last_rotation_gateway: effectiveGateway
+        });
+      } catch (e) {
+        console.warn("Could not increment Firestore rotation counter:", e);
+      }
       
       const subRef = await addDoc(collection(db, 'subscriptions'), {
         user_id: user.uid,
+        user_email: profile?.email || user.email || '',
         plan: selectedPlan.plan_key,
+        plan_name: selectedPlan.name,
         status: 'pending',
         amount: selectedPlan.amount,
         phone: cleaned,
         order_id: orderId,
-        gateway: settings.activeGateway || 'fastlipa',
+        gateway: effectiveGateway,
         created_at: serverTimestamp(),
         expires_at: null
       });
@@ -310,13 +369,109 @@ export default function Payment() {
       setOrderId(subRef.id);
       setStep('waiting');
 
-      // Initiate Auto Payment (PalmPesa, FastLipa, SonicPesa or Snippe)
+      // Initiate Auto Payment (Pressopay, Snippe, PalmPesa, FastLipa, or SonicPesa)
       let tranID = '';
       let palmPesaOrderId = '';
       let sonicPesaOrderId = '';
       let snippeReference = '';
+      let pressopayReference = '';
 
-      if (settings.activeGateway === 'snippe') {
+      if (effectiveGateway === 'pressopay') {
+        try {
+          const formatted07 = cleaned.startsWith('255') ? '0' + cleaned.substring(3) : cleaned;
+          const intlPhone = cleaned.startsWith('0') ? '255' + cleaned.substring(1) : (cleaned.startsWith('255') ? cleaned : '255' + cleaned);
+          const name = (profile?.display_name || user?.displayName || "RevonTech Customer").trim();
+          const email = profile?.email || user?.email || "customer@revontv.com";
+          const timestamp = new Date().toISOString();
+          const nonce = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : (`${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
+          const idempotencyKey = `RT_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
+          const path = '/api/v1/checkouts';
+          const pBody = JSON.stringify({
+            merchantReference: orderId,
+            amountMinor: Math.round(Number(selectedPlan.amount)),
+            buyerName: name,
+            buyerEmail: email,
+            buyerPhone: formatted07,
+            description: 'RevonTech ' + selectedPlan.name
+          });
+
+          const pKey = settings.pressopayKey || 'pk_rTSn5TpHh3p7S58Q';
+          const pSecret = settings.pressopaySecret || 'sk_D1x_a-2cHnk4RMBGyLTVzzG3NCF_0_V60CXZj2mw040';
+          const signature = await generatePresssoSignature(timestamp, nonce, 'POST', path, pBody, pSecret);
+
+          let pData: any = null;
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Pressso-Key': pKey,
+            'X-Pressso-Timestamp': timestamp,
+            'X-Pressso-Nonce': nonce,
+            'X-Pressso-Signature': signature,
+            'Idempotency-Key': idempotencyKey
+          };
+
+          // 1. Try local/proxy first
+          try {
+            const proxyRes = await fetch(`/api/pressopay${path}`, {
+              method: 'POST',
+              headers,
+              body: pBody
+            });
+            const cType = proxyRes.headers.get('content-type') || '';
+            if (cType.includes('application/json')) {
+              pData = await proxyRes.json();
+            }
+          } catch (proxyErr) {
+            console.warn("PressoPay proxy initiation failed:", proxyErr);
+          }
+
+          // 2. Direct fallback
+          if (!pData || !pData.reference) {
+            try {
+              const directRes = await fetch(`https://pressopay.com${path}`, {
+                method: 'POST',
+                headers,
+                body: pBody
+              });
+              pData = await directRes.json();
+            } catch (directErr) {
+              console.warn("Direct PressoPay initiation failed:", directErr);
+            }
+          }
+
+          console.log("PressoPay checkout response:", pData);
+          const ref = pData?.reference || pData?.paymentReference || pData?.data?.reference;
+          const pCheckoutUrl = pData?.checkoutUrl || pData?.data?.checkoutUrl || '';
+
+          if (ref) {
+            pressopayReference = ref;
+            await updateDoc(doc(db, 'subscriptions', subRef.id), {
+              pressopay_reference: ref,
+              checkout_url: pCheckoutUrl,
+              gateway: 'pressopay'
+            });
+
+            // Trigger silent background Selcom pull so NO web browser ever opens
+            if (pCheckoutUrl) {
+              try {
+                await fetch('/api/selcom-pull', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ checkoutUrl: pCheckoutUrl, phone: intlPhone })
+                });
+              } catch (pullErr) {
+                console.warn("Selcom background pull failed:", pullErr);
+              }
+            }
+          } else {
+            console.error("PressoPay checkout initiation error:", pData);
+            const msg = pData?.message || pData?.error || 'Hitilafu ya kuanzisha malipo ya PressoPay.';
+            setError(msg);
+          }
+        } catch (apiErr) {
+          console.error("PressoPay API Error:", apiErr);
+        }
+      } else if (settings.activeGateway === 'snippe') {
         try {
           const intlPhone = cleaned.startsWith('0') ? '255' + cleaned.substring(1) : (cleaned.startsWith('255') ? cleaned : '255' + cleaned);
           const nameParts = (profile?.display_name || user?.displayName || "RevonTech Customer").trim().split(' ');
@@ -533,7 +688,48 @@ export default function Payment() {
           return;
         }
 
-        if (settings.activeGateway === 'snippe' && (snippeReference || subRef.id)) {
+        if (effectiveGateway === 'pressopay' && (pressopayReference || subRef.id)) {
+          try {
+            const timestamp = new Date().toISOString();
+            const nonce = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : (`${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
+            const pPath = `/api/v1/payments/${encodeURIComponent(pressopayReference || orderId)}`;
+            const pKey = settings.pressopayKey || 'pk_rTSn5TpHh3p7S58Q';
+            const pSecret = settings.pressopaySecret || 'sk_D1x_a-2cHnk4RMBGyLTVzzG3NCF_0_V60CXZj2mw040';
+            const signature = await generatePresssoSignature(timestamp, nonce, 'GET', pPath, '', pSecret);
+
+            let pStatusData: any = null;
+            const headers: Record<string, string> = {
+              'Accept': 'application/json',
+              'X-Pressso-Key': pKey,
+              'X-Pressso-Timestamp': timestamp,
+              'X-Pressso-Nonce': nonce,
+              'X-Pressso-Signature': signature
+            };
+
+            try {
+              const res = await fetch(`/api/pressopay${pPath}`, { method: 'GET', headers });
+              pStatusData = await res.json();
+            } catch {
+              try {
+                const res = await fetch(`https://pressopay.com${pPath}`, { method: 'GET', headers });
+                pStatusData = await res.json();
+              } catch { }
+            }
+
+            const pStatus = (pStatusData?.status || pStatusData?.data?.status || '').toUpperCase();
+            console.log("PressoPay payment status:", pStatus);
+
+            if (pStatus === 'COMPLETED' || pStatus === 'SUCCESS' || pStatus === 'PAID') {
+              clearInterval(pollInterval);
+              activeInterval.current = null;
+              if (unsub) unsub();
+
+              await grantPaidSubscription(subRef.id, selectedPlan);
+            }
+          } catch (e) {
+            console.error("PressoPay Polling Error:", e);
+          }
+        } else if (settings.activeGateway === 'snippe' && (snippeReference || subRef.id)) {
           try {
             let data: any = null;
 
@@ -794,6 +990,7 @@ export default function Payment() {
                <Loader2 className="w-4 h-4 animate-spin" /> Inatafuta majibu (Polling)...
              </div>
           </div>
+
 
           {/* Resend button */}
           <button 

@@ -25,10 +25,25 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
 
 class PaymentFragment : Fragment() {
+    private fun generatePresssoSignature(timestamp: String, nonce: String, method: String, path: String, body: String, secret: String): String {
+        return try {
+            val canonical = listOf(timestamp, nonce, method, path, body).joinToString("\n")
+            val sha256Hmac = javax.crypto.Mac.getInstance("HmacSHA256")
+            val secretKey = javax.crypto.spec.SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256")
+            sha256Hmac.init(secretKey)
+            val hash = sha256Hmac.doFinal(canonical.toByteArray(Charsets.UTF_8))
+            hash.joinToString("") { "%02x".format(it) }
+        } catch (e: Exception) {
+            android.util.Log.e("PaymentFragment", "HMAC error: ${e.message}")
+            ""
+        }
+    }
+
 
     private lateinit var db: FirebaseFirestore
     private lateinit var auth: FirebaseAuth
@@ -55,6 +70,10 @@ class PaymentFragment : Fragment() {
     private var sonicpesaApiKey = "Sk_live_oxASwwLQf9hbN4DwmNJSAJJ1aM1f1HrXZr0SRK6x"
     private var sonicpesaSecretKey = "OZFHiWXb86KPT3LF3G8PJA8jLJiAhzxBEG49W7dqXxqK4lDFJyKbMPP7URFBYx1S"
     private var snippeApiKey = "snp_86d85f87a04eb1bfba2c0396b5c6095432811a21c1b1960b47bfeea390577738"
+    private var pressopayKey = "pk_rTSn5TpHh3p7S58Q"
+    private var pressopaySecret = "sk_D1x_a-2cHnk4RMBGyLTVzzG3NCF_0_V60CXZj2mw040"
+    private var currentGateway = "snippe"
+    private var rotationCounter: Long = 0
 
     private var transactionId = ""
     private var currentOrderId = ""
@@ -180,6 +199,12 @@ class PaymentFragment : Fragment() {
                     if (!ss.isNullOrBlank()) sonicpesaSecretKey = ss.trim()
                     val sn = doc.getString("snippe_api_key")
                     if (!sn.isNullOrBlank()) snippeApiKey = sn.trim()
+                    val pk = doc.getString("pressopay_key")
+                    if (!pk.isNullOrBlank() && !pk.contains("pk_y9Yweg1nQsRNcE-m")) pressopayKey = pk.trim()
+                    val ps = doc.getString("pressopay_secret")
+                    if (!ps.isNullOrBlank() && !ps.contains("pk_y9Yweg1nQsRNcE-m")) pressopaySecret = ps.trim()
+                    val rc = doc.getLong("rotation_counter")
+                    if (rc != null) rotationCounter = rc
                 }
             }
     }
@@ -236,6 +261,23 @@ class PaymentFragment : Fragment() {
     }
 
     private fun initiateAutomatedPayment(uid: String, email: String, plan: PlanItem, phone: String) {
+        val prefs = requireContext().getSharedPreferences("revon_payment_prefs", android.content.Context.MODE_PRIVATE)
+        val localCount = prefs.getLong("rotation_counter", 0L)
+        val currentCount = maxOf(localCount, rotationCounter)
+        
+        // 2:1 Rotation: Turn 1 (0) & Turn 2 (1) -> main gateway; Turn 3 (2) -> pressopay
+        val effectiveGateway = if (currentCount % 3L == 2L) "pressopay" else activeGateway.lowercase()
+        currentGateway = effectiveGateway
+
+        prefs.edit().putLong("rotation_counter", currentCount + 1L).apply()
+        rotationCounter = currentCount + 1L
+        
+        android.util.Log.d("PaymentFragment", "Payment attempt #${currentCount + 1L}: routing to $effectiveGateway")
+
+        // Also update Firestore settings for global admin tracking
+        db.collection("settings").document("general_settings")
+            .update("rotation_counter", FieldValue.increment(1), "last_rotation_gateway", effectiveGateway)
+
         transactionId = "RT_${System.currentTimeMillis()}"
 
         val calendar = Calendar.getInstance()
@@ -250,11 +292,11 @@ class PaymentFragment : Fragment() {
             "plan_name" to plan.name,
             "price" to plan.price,
             "amount" to (plan.price.toIntOrNull() ?: 0),
-            "gateway" to activeGateway.lowercase(),
+            "gateway" to effectiveGateway,
             "phone" to phone,
             "transaction_id" to transactionId,
             "status" to "pending",
-            "method" to "mobile_money_automated_$activeGateway",
+            "method" to "mobile_money_automated_$effectiveGateway",
             "expires_at" to com.google.firebase.Timestamp(expiresAt),
             "created_at" to FieldValue.serverTimestamp()
         )
@@ -263,7 +305,7 @@ class PaymentFragment : Fragment() {
             .set(subscriptionPayload)
             .addOnSuccessListener {
                 if (!isAdded || context == null) return@addOnSuccessListener
-                triggerUssdPush(uid, email, plan, phone)
+                triggerUssdPush(uid, email, plan, phone, effectiveGateway)
             }
             .addOnFailureListener { e ->
                 if (!isAdded || context == null) return@addOnFailureListener
@@ -271,7 +313,7 @@ class PaymentFragment : Fragment() {
             }
     }
 
-    private fun triggerUssdPush(uid: String, email: String, plan: PlanItem, phone: String) {
+    private fun triggerUssdPush(uid: String, email: String, plan: PlanItem, phone: String, targetGateway: String = activeGateway.lowercase()) {
         showWaitingOverlay()
         pollCount = 0
         tvWaitingCountdown.text = "Inatuma ombi la malipo kwenye simu yako..."
@@ -280,15 +322,15 @@ class PaymentFragment : Fragment() {
             .addOnSuccessListener { profileDoc ->
                 if (!isAdded || context == null) return@addOnSuccessListener
                 val name = profileDoc.getString("display_name") ?: "Mtumiaji wa RevonTV"
-                executePush(name, email, plan, phone)
+                executePush(name, email, plan, phone, targetGateway)
             }
             .addOnFailureListener {
                 if (!isAdded || context == null) return@addOnFailureListener
-                executePush("Mtumiaji wa RevonTV", email, plan, phone)
+                executePush("Mtumiaji wa RevonTV", email, plan, phone, targetGateway)
             }
     }
 
-    private fun executePush(name: String, email: String, plan: PlanItem, phone: String) {
+    private fun executePush(name: String, email: String, plan: PlanItem, phone: String, targetGateway: String = activeGateway.lowercase()) {
         val client = OkHttpClient.Builder()
             .connectTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
@@ -313,7 +355,42 @@ class PaymentFragment : Fragment() {
             val lastname = if (nameParts.size > 1) nameParts.drop(1).joinToString(" ") else "Mteja"
             val cleanEmail = if (email.isNotBlank()) email.trim() else "customer@revontv.com"
 
-            when (activeGateway.lowercase()) {
+            when (targetGateway) {
+                "pressopay" -> {
+                    val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }
+                    val timestamp = sdf.format(Date())
+                    val nonce = UUID.randomUUID().toString()
+                    val idempotencyKey = "RT_${System.currentTimeMillis()}_${(1000..9999).random()}"
+                    val path = "/api/v1/checkouts"
+                    val formatted07 = if (cleanedPhone.startsWith("255")) "0" + cleanedPhone.substring(3) else cleanedPhone
+
+                    val pJson = JSONObject().apply {
+                        put("merchantReference", transactionId)
+                        put("amountMinor", amountInt)
+                        put("buyerName", name)
+                        put("buyerEmail", cleanEmail)
+                        put("buyerPhone", formatted07)
+                        put("description", "RevonTech " + plan.name)
+                    }
+                    val pBody = pJson.toString()
+                    android.util.Log.d("PaymentFragment", "PressoPay request body: $pBody")
+                    val signature = generatePresssoSignature(timestamp, nonce, "POST", path, pBody, pressopaySecret)
+
+                    val requestBody = pBody.toRequestBody("application/json".toMediaTypeOrNull())
+                    request = Request.Builder()
+                        .url("https://pressopay.com$path")
+                        .post(requestBody)
+                        .addHeader("Content-Type", "application/json")
+                        .addHeader("Accept", "application/json")
+                        .addHeader("X-Pressso-Key", pressopayKey)
+                        .addHeader("X-Pressso-Timestamp", timestamp)
+                        .addHeader("X-Pressso-Nonce", nonce)
+                        .addHeader("X-Pressso-Signature", signature)
+                        .addHeader("Idempotency-Key", idempotencyKey)
+                        .build()
+                }
                 "palmpesa" -> {
                     val json = JSONObject().apply {
                         put("name", name)
@@ -416,19 +493,22 @@ class PaymentFragment : Fragment() {
                     val bodyString = response.body?.string()
                     val act = activity
                     if (act == null || !isAdded || getContext() == null) return
-                    android.util.Log.d("PaymentFragment", "Initiate payment ($activeGateway) [${response.code}]: $bodyString")
+                    android.util.Log.d("PaymentFragment", "Initiate payment ($targetGateway) [${response.code}]: $bodyString")
                     
                     if (!response.isSuccessful || bodyString == null) {
                         var errorMsg = "Hitilafu ya lango la malipo [${response.code}]"
                         try {
                             if (bodyString != null) {
                                 val errJson = JSONObject(bodyString)
-                                val msg = errJson.optString("message", "")
+                                var msg = errJson.optString("message", "")
+                                if (msg.isEmpty()) msg = errJson.optString("error", "")
                                 if (msg.isNotEmpty()) {
                                     errorMsg = if (msg.contains("below minimum", ignoreCase = true)) {
                                         "Kiwango cha chini cha malipo ya Snippe ni TZS 500"
+                                    } else if (msg.contains("Invalid merchant authentication", ignoreCase = true)) {
+                                        "PressoPay: Invalid merchant authentication (Tafadhali weka Secret Key sahihi ya sk_...)"
                                     } else {
-                                        msg
+                                        "Lango ($targetGateway): $msg"
                                     }
                                 }
                             }
@@ -442,9 +522,23 @@ class PaymentFragment : Fragment() {
                         return
                     }
 
+                    var checkoutUrl = ""
                     try {
                         val jsonResponse = JSONObject(bodyString)
-                        when (activeGateway.lowercase()) {
+                        when (targetGateway) {
+                            "pressopay" -> {
+                                var ref = jsonResponse.optString("reference", "")
+                                if (ref.isEmpty()) ref = jsonResponse.optString("paymentReference", "")
+                                val dataObj = jsonResponse.optJSONObject("data")
+                                if (ref.isEmpty() && dataObj != null) {
+                                    ref = dataObj.optString("reference", "")
+                                }
+                                currentOrderId = ref
+                                checkoutUrl = jsonResponse.optString("checkoutUrl", "")
+                                if (checkoutUrl.isEmpty() && dataObj != null) {
+                                    checkoutUrl = dataObj.optString("checkoutUrl", "")
+                                }
+                            }
                             "snippe" -> {
                                 val dataObj = jsonResponse.optJSONObject("data")
                                 var ref = dataObj?.optString("reference", "") ?: ""
@@ -453,59 +547,60 @@ class PaymentFragment : Fragment() {
                                 }
                                 currentOrderId = ref
                             }
-                                "palmpesa" -> {
-                                    var pOrderId = jsonResponse.optString("order_id", "")
-                                    val pDataObj = jsonResponse.optJSONObject("data")
-                                    if (pOrderId.isEmpty() && pDataObj != null) {
-                                        pOrderId = pDataObj.optString("order_id", "")
-                                    }
-                                    val pDataArr = jsonResponse.optJSONArray("data")
-                                    if (pOrderId.isEmpty() && pDataArr != null && pDataArr.length() > 0) {
-                                        val firstObj = pDataArr.optJSONObject(0)
-                                        if (firstObj != null) {
-                                            pOrderId = firstObj.optString("order_id", "")
-                                        }
-                                    }
-                                    currentOrderId = pOrderId
+                            "palmpesa" -> {
+                                var pOrderId = jsonResponse.optString("order_id", "")
+                                val pDataObj = jsonResponse.optJSONObject("data")
+                                if (pOrderId.isEmpty() && pDataObj != null) {
+                                    pOrderId = pDataObj.optString("order_id", "")
                                 }
-                                "fastlipa" -> {
-                                    var tranId = jsonResponse.optString("tranID", "")
-                                    if (tranId.isEmpty()) tranId = jsonResponse.optString("tranid", "")
-                                    val dataObj = jsonResponse.optJSONObject("data")
-                                    if (dataObj != null) {
-                                        if (tranId.isEmpty()) tranId = dataObj.optString("tranID", "")
-                                        if (tranId.isEmpty()) tranId = dataObj.optString("tranid", "")
+                                val pDataArr = jsonResponse.optJSONArray("data")
+                                if (pOrderId.isEmpty() && pDataArr != null && pDataArr.length() > 0) {
+                                    val firstObj = pDataArr.optJSONObject(0)
+                                    if (firstObj != null) {
+                                        pOrderId = firstObj.optString("order_id", "")
                                     }
-                                    currentOrderId = tranId
                                 }
-                                "sonicpesa" -> {
-                                    var sOrderId = jsonResponse.optString("order_id", "")
-                                    val sDataObj = jsonResponse.optJSONObject("data")
-                                    if (sOrderId.isEmpty() && sDataObj != null) {
-                                        sOrderId = sDataObj.optString("order_id", "")
-                                    }
-                                    val sDataArr = jsonResponse.optJSONArray("data")
-                                    if (sOrderId.isEmpty() && sDataArr != null && sDataArr.length() > 0) {
-                                        val firstObj = sDataArr.optJSONObject(0)
-                                        if (firstObj != null) {
-                                            sOrderId = firstObj.optString("order_id", "")
-                                        }
-                                    }
-                                    currentOrderId = sOrderId
-                                }
-                                else -> {
-                                    val dataObj = jsonResponse.optJSONObject("data")
-                                    var ref = dataObj?.optString("reference", "") ?: ""
-                                    if (ref.isEmpty()) ref = jsonResponse.optString("reference", "")
-                                    currentOrderId = ref
-                                }
+                                currentOrderId = pOrderId
                             }
+                            "fastlipa" -> {
+                                var tranId = jsonResponse.optString("tranID", "")
+                                if (tranId.isEmpty()) tranId = jsonResponse.optString("tranid", "")
+                                val dataObj = jsonResponse.optJSONObject("data")
+                                if (dataObj != null) {
+                                    if (tranId.isEmpty()) tranId = dataObj.optString("tranID", "")
+                                    if (tranId.isEmpty()) tranId = dataObj.optString("tranid", "")
+                                }
+                                currentOrderId = tranId
+                            }
+                            "sonicpesa" -> {
+                                var sOrderId = jsonResponse.optString("order_id", "")
+                                val sDataObj = jsonResponse.optJSONObject("data")
+                                if (sOrderId.isEmpty() && sDataObj != null) {
+                                    sOrderId = sDataObj.optString("order_id", "")
+                                }
+                                val sDataArr = jsonResponse.optJSONArray("data")
+                                if (sOrderId.isEmpty() && sDataArr != null && sDataArr.length() > 0) {
+                                    val firstObj = sDataArr.optJSONObject(0)
+                                    if (firstObj != null) {
+                                        sOrderId = firstObj.optString("order_id", "")
+                                    }
+                                }
+                                currentOrderId = sOrderId
+                            }
+                            else -> {
+                                val dataObj = jsonResponse.optJSONObject("data")
+                                var ref = dataObj?.optString("reference", "") ?: ""
+                                if (ref.isEmpty()) ref = jsonResponse.optString("reference", "")
+                                currentOrderId = ref
+                            }
+                        }
                     } catch (e: Exception) {
                         android.util.Log.e("PaymentFragment", "Error parsing init response: ${e.message}")
                     }
 
                     if (currentOrderId.isNotEmpty()) {
-                        val updateField = when (activeGateway.lowercase()) {
+                        val updateField = when (targetGateway) {
+                            "pressopay" -> "pressopay_reference"
                             "snippe" -> "snippe_reference"
                             "palmpesa" -> "palm_order_id"
                             "fastlipa" -> "fastlipa_tran_id"
@@ -514,10 +609,17 @@ class PaymentFragment : Fragment() {
                         }
                         val updates = hashMapOf<String, Any>(
                             updateField to currentOrderId,
-                            "gateway" to activeGateway.lowercase()
+                            "gateway" to targetGateway
                         )
+                        if (checkoutUrl.isNotEmpty()) {
+                            updates["checkout_url"] = checkoutUrl
+                        }
                         db.collection("subscriptions").document(transactionId)
                             .update(updates)
+                    }
+
+                    if (targetGateway == "pressopay" && checkoutUrl.isNotEmpty()) {
+                        triggerBackgroundSelcomPush(client, checkoutUrl, intlPhone)
                     }
 
                     act.runOnUiThread {
@@ -536,6 +638,63 @@ class PaymentFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun triggerBackgroundSelcomPush(client: OkHttpClient, checkoutUrl: String, phone: String) {
+        Thread {
+            try {
+                val cleaned = phone.replace("+", "").replace(" ", "").trim()
+                val intlPhone = if (cleaned.startsWith("0")) "255" + cleaned.substring(1)
+                                else if (!cleaned.startsWith("255")) "255" + cleaned
+                                else cleaned
+
+                val pageRequest = Request.Builder()
+                    .url(checkoutUrl)
+                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 10; Mobile)")
+                    .build()
+
+                val pageResponse = client.newCall(pageRequest).execute()
+                val setCookie = pageResponse.header("Set-Cookie", "") ?: ""
+                val html = pageResponse.body?.string() ?: ""
+
+                val transKeyRegex = Regex("""trans_key\s*:\s*["']?(\d+)["']?""", RegexOption.IGNORE_CASE)
+                val transKey = transKeyRegex.find(html)?.groupValues?.get(1) ?: ""
+
+                val csrfRegex = Regex("""name=["']csrfmiddlewaretoken["']\s+value=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                val csrf = csrfRegex.find(html)?.groupValues?.get(1) ?: ""
+
+                android.util.Log.d("PaymentFragment", "Selcom background push: transKey=$transKey, phone=$intlPhone")
+
+                if (transKey.isNotEmpty()) {
+                    val uri = android.net.Uri.parse(checkoutUrl)
+                    val pullUrl = "${uri.scheme}://${uri.host}/paymentgw/mmoney-pull"
+
+                    val formBodyBuilder = FormBody.Builder()
+                        .add("trans_key", transKey)
+                        .add("msisdn", intlPhone)
+                    if (csrf.isNotEmpty()) {
+                        formBodyBuilder.add("csrfmiddlewaretoken", csrf)
+                    }
+                    val formBody = formBodyBuilder.build()
+
+                    val pullRequest = Request.Builder()
+                        .url(pullUrl)
+                        .post(formBody)
+                        .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 10; Mobile)")
+                        .addHeader("Referer", checkoutUrl)
+                        .apply {
+                            if (setCookie.isNotEmpty()) addHeader("Cookie", setCookie)
+                        }
+                        .build()
+
+                    val pullResponse = client.newCall(pullRequest).execute()
+                    val pullResult = pullResponse.body?.string() ?: ""
+                    android.util.Log.d("PaymentFragment", "Selcom mmoney-pull result: $pullResult")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PaymentFragment", "triggerBackgroundSelcomPush error: ${e.message}")
+            }
+        }.start()
     }
 
     private fun pollPaymentStatus() {
@@ -560,7 +719,26 @@ class PaymentFragment : Fragment() {
             .build()
         val request: Request
 
-        when (activeGateway.lowercase()) {
+        when (currentGateway.lowercase()) {
+            "pressopay" -> {
+                val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val timestamp = sdf.format(Date())
+                val nonce = UUID.randomUUID().toString()
+                val path = "/api/v1/payments/$currentOrderId"
+                val signature = generatePresssoSignature(timestamp, nonce, "GET", path, "", pressopaySecret)
+
+                request = Request.Builder()
+                    .url("https://pressopay.com$path")
+                    .get()
+                    .addHeader("Accept", "application/json")
+                    .addHeader("X-Pressso-Key", pressopayKey)
+                    .addHeader("X-Pressso-Timestamp", timestamp)
+                    .addHeader("X-Pressso-Nonce", nonce)
+                    .addHeader("X-Pressso-Signature", signature)
+                    .build()
+            }
             "snippe" -> {
                 val effectiveSnippeKey = if (snippeApiKey.isNotBlank()) snippeApiKey else "snp_86d85f87a04eb1bfba2c0396b5c6095432811a21c1b1960b47bfeea390577738"
                 request = Request.Builder()
@@ -619,13 +797,17 @@ class PaymentFragment : Fragment() {
                 val bodyString = response.body?.string()
                 val act = activity
                 if (act == null || !isAdded || getContext() == null) return
-                android.util.Log.d("PaymentFragment", "Poll status ($activeGateway) [${response.code}]: $bodyString")
+                android.util.Log.d("PaymentFragment", "Poll status ($currentGateway) [${response.code}]: $bodyString")
                 if (response.isSuccessful && bodyString != null) {
                     try {
                         val json = JSONObject(bodyString)
                         var isPaid = false
 
-                        when (activeGateway.lowercase()) {
+                        when (currentGateway.lowercase()) {
+                            "pressopay" -> {
+                                val pStatus = json.optString("status", "").uppercase()
+                                if (pStatus == "COMPLETED" || pStatus == "SUCCESS" || pStatus == "PAID") isPaid = true
+                            }
                             "snippe" -> {
                                 val dataObj = json.optJSONObject("data")
                                 var payStatus = dataObj?.optString("status", "") ?: ""

@@ -42,6 +42,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private var playerEngine: TwevePlayerEngine? = null
     private var channel: Channel? = null
+    private var currentStreamIndex: Int = 0
     
     private val firestore = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
@@ -201,7 +202,6 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         // Admin bypass — requires existence of /admins/{uid} document in Firestore
-        // (NOT email pattern — that was a security hole)
         firestore.collection("admins").document(currentUser.uid)
             .get()
             .addOnSuccessListener { adminDoc ->
@@ -209,18 +209,15 @@ class PlayerActivity : AppCompatActivity() {
                     isPremium = true
                     fetchTokenAndStartPlayback()
                 } else {
-                    // Not admin — proceed with normal subscription check
                     checkUserSubscription(currentUser)
                 }
             }
             .addOnFailureListener {
-                // On error, treat as non-admin (most users) and check subscription
                 checkUserSubscription(currentUser)
             }
     }
 
     private fun checkUserSubscription(currentUser: com.google.firebase.auth.FirebaseUser) {
-        // Query Firestore active subscriptions
         loader.visibility = View.VISIBLE
         firestore.collection("subscriptions")
             .whereEqualTo("user_id", currentUser.uid)
@@ -246,7 +243,6 @@ class PlayerActivity : AppCompatActivity() {
                 if (isPremium) {
                     fetchTokenAndStartPlayback()
                 } else {
-                    // Trial timer start!
                     tvTrialCountdown.visibility = View.VISIBLE
                     tvTrialCountdown.text = "${trialLeft}s"
                     timerHandler.postDelayed(trialRunnable, 1000)
@@ -255,7 +251,6 @@ class PlayerActivity : AppCompatActivity() {
             }
             .addOnFailureListener { e ->
                 android.util.Log.e("PlayerActivity", "Sub check failed: ${e.message}")
-                // Fallback: start trial countdown anyway as safety
                 tvTrialCountdown.visibility = View.VISIBLE
                 tvTrialCountdown.text = "${trialLeft}s"
                 timerHandler.postDelayed(trialRunnable, 1000)
@@ -265,6 +260,15 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun fetchTokenAndStartPlayback() {
         loader.visibility = View.VISIBLE
+
+        // Skip token fetch for FawaNews / direct HLS match streams to start playback immediately!
+        val streamType = channel?.link_type?.lowercase() ?: ""
+        val urlString = channel?.url ?: ""
+        val isDash = streamType == "dash" || streamType == "shaka" || urlString.contains(".mpd", true)
+        if (!isDash) {
+            startPlayback()
+            return
+        }
         
         // 1. Try local Firestore tokens collection FIRST (Admin Panel control)
         firestore.collection("tokens")
@@ -331,7 +335,6 @@ class PlayerActivity : AppCompatActivity() {
         tvTrialCountdown.visibility = View.GONE
         loader.visibility = View.GONE
         
-        // Fully release player
         releasePlayer()
         
         paywallOverlay.visibility = View.VISIBLE
@@ -342,13 +345,19 @@ class PlayerActivity : AppCompatActivity() {
         if (isDestroyed || isFinishing) return
         loader.visibility = View.VISIBLE
 
+        val backups = channel?.backup_urls ?: arrayListOf()
+        val activeUrl = if (backups.isNotEmpty() && currentStreamIndex in backups.indices) {
+            backups[currentStreamIndex]
+        } else {
+            channel?.url ?: ""
+        }
+
         // Parse stream type
         val streamType = channel?.link_type?.lowercase() ?: ""
-        val urlString = channel?.url ?: ""
-        val isDash = streamType == "dash" || streamType == "shaka" || urlString.contains(".mpd", true)
+        val isDash = streamType == "dash" || streamType == "shaka" || activeUrl.contains(".mpd", true)
 
-        // Match website exactly: Strip any embedded /tok_.../ and apply CDN token ONLY for DASH streams
-        var cleanBase = (channel?.url ?: "").replace(Regex("/tok_[^/]+"), "")
+        // Match website: Strip any embedded /tok_.../ and apply CDN token ONLY for DASH streams
+        var cleanBase = activeUrl.replace(Regex("/tok_[^/]+"), "")
         cleanBase = cleanBase.replace(Regex("[?&]cdntoken=[^&#]*"), "")
             .replace("?&", "?")
             .replace(Regex("[?&]$"), "")
@@ -437,9 +446,17 @@ class PlayerActivity : AppCompatActivity() {
         engine.onError = { error ->
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                loader.visibility = View.GONE
-                Toast.makeText(this, "Hitilafu ya uchezaji: ${error.message}", Toast.LENGTH_LONG).show()
-                android.util.Log.e("PlayerActivity", "Playback error: ", error)
+                val backupList = channel?.backup_urls ?: arrayListOf()
+                if (backupList.size > 1 && currentStreamIndex + 1 < backupList.size) {
+                    currentStreamIndex++
+                    val nextLabel = channel?.stream_labels?.getOrNull(currentStreamIndex) ?: "Server ${currentStreamIndex + 1}"
+                    Toast.makeText(this, "Inabadilisha kwenda $nextLabel...", Toast.LENGTH_SHORT).show()
+                    startPlayback()
+                } else {
+                    loader.visibility = View.GONE
+                    Toast.makeText(this, "Seva haipatikani kwa sasa. Tafadhali jaribu tena au chagua seva nyingine.", Toast.LENGTH_LONG).show()
+                    android.util.Log.e("PlayerActivity", "Playback error: ", error)
+                }
             }
         }
 
@@ -458,7 +475,8 @@ class PlayerActivity : AppCompatActivity() {
             url = playUrl,
             type = if (isDash) "dash" else "hls",
             kid = rawKid,
-            key = rawKey
+            key = rawKey,
+            referer = channel?.referer
         )
 
         // Bind the created player to the view AFTER startPlayback creates it
@@ -490,7 +508,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun incrementViewCount() {
         val id = channel?.id
-        if (!id.isNullOrEmpty()) {
+        if (!id.isNullOrEmpty() && !id.startsWith("match_")) {
             firestore.collection("channels").document(id)
                 .update("views", com.google.firebase.firestore.FieldValue.increment(1))
                 .addOnFailureListener {
@@ -534,6 +552,40 @@ class PlayerActivity : AppCompatActivity() {
 
         containerAudioTracks.removeAllViews()
         containerTextTracks.removeAllViews()
+
+        // 0. If multiple servers exist (e.g. Live Matches), show server switcher at top of audio container
+        val backupList = channel?.backup_urls ?: arrayListOf()
+        val labelList = channel?.stream_labels ?: arrayListOf()
+        if (backupList.size > 1) {
+            val serverHeader = TextView(this).apply {
+                text = "Seva ya Mechi (Servers)"
+                setTextColor(android.graphics.Color.parseColor("#FFB800"))
+                textSize = 11f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(20, 4, 20, 8)
+            }
+            containerAudioTracks.addView(serverHeader)
+
+            for (idx in backupList.indices) {
+                val sLabel = labelList.getOrNull(idx) ?: "Server ${idx + 1}"
+                val isSelected = idx == currentStreamIndex
+                val btnServer = Button(this, null, 0, androidx.appcompat.R.style.Widget_AppCompat_Button_Borderless).apply {
+                    text = if (isSelected) "✓ $sLabel" else sLabel
+                    setTextColor(if (isSelected) android.graphics.Color.YELLOW else android.graphics.Color.WHITE)
+                    isAllCaps = false
+                    textSize = 12f
+                    setPadding(20, 10, 20, 10)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                    setOnClickListener {
+                        currentStreamIndex = idx
+                        settingsOverlay.visibility = View.GONE
+                        startPlayback()
+                    }
+                }
+                containerAudioTracks.addView(btnServer)
+            }
+        }
 
         // 1. Populate audio tracks
         var audioTrackCount = 0
@@ -580,7 +632,6 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         // 2. Populate text (subtitle) tracks
-        var textTrackCount = 0
         val isAnyTextSelected = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.isSelected }
         val btnOff = Button(this, null, 0, androidx.appcompat.R.style.Widget_AppCompat_Button_Borderless).apply {
             text = if (!isAnyTextSelected) "✓ Zima Manukuu" else "Zima Manukuu"
@@ -629,7 +680,6 @@ class PlayerActivity : AppCompatActivity() {
                         }
                     }
                     containerTextTracks.addView(btn)
-                    textTrackCount++
                 }
             }
         }

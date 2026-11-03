@@ -22,10 +22,17 @@
       "ignore": [
         "firebase.json",
         "**/.*",
-        "**/node_modules/**",
-        "**/*.apk"
+        "**/node_modules/**"
       ],
       "headers": [
+        {
+          "source": "**/*.apk",
+          "headers": [
+            { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+            { "key": "Content-Disposition", "value": "attachment; filename=\"Revontech_TV.apk\"" },
+            { "key": "Cache-Control", "value": "public, max-age=86400" }
+          ]
+        },
         {
           "source": "/index.html",
           "headers": [
@@ -46,8 +53,15 @@
         }
       ],
       "rewrites": [
+        { "source": "/api/payment/initiate", "function": "initiatePayment" },
+        { "source": "/api/payment/status", "function": "checkPaymentStatus" },
+        { "source": "/api/pressopay/webhook", "function": "pressopayWebhook" },
         { "source": "/api/snippe/**", "function": "snippeApi" },
         { "source": "/api/movie-proxy/**", "function": "movieProxy" },
+        { "source": "/api/fawa-matches/**", "function": "fawaMatches" },
+        { "source": "/api/fawa-matches", "function": "fawaMatches" },
+        { "source": "/api/fawa-stream/**", "function": "fawaStream" },
+        { "source": "/api/fawa-stream", "function": "fawaStream" },
         { "source": "**", "destination": "/index.html" }
       ]
     },

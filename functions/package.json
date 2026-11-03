@@ -2,7 +2,7 @@
   "name": "revontech-functions",
   "description": "Firebase Cloud Functions for revontech - automated CDN token refresh",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "index.js",
   "scripts": {

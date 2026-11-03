@@ -33,14 +33,14 @@ interface SettingsData {
 export default function AppDownload() {
   const [settings, setSettings] = useState<SettingsData>({
     app_description: "Pata burudani ya vipindi vya TV, Mpira wa miguu LIVE, na filamu kwa Kiswahili na Kiingereza popote ulipo na Revontech TV.",
-    app_size: "15 MB",
+    app_size: "14.3 MB",
     app_downloads_count: "50K+",
     app_rating: "4.9",
     app_reviews_count: "1,250",
-    latest_version_name: "1.1.0",
-    update_notes: "Maboresho makubwa ya kicheza video, kuongeza chaneli mpya, na kurekebisha huduma ya push notifications kupitia OneSignal.",
+    latest_version_name: "1.1.1",
+    update_notes: "Maboresho ya mfumo wa malipo na gateway rotation, uchezaji wa haraka wa video na maboresho ya OneSignal notifications.",
     update_url: "/RevonTV_debug.apk",
-    app_download_url: "",
+    app_download_url: "/RevonTV_debug.apk",
     app_previews: []
   });
   const [loading, setLoading] = useState(true);

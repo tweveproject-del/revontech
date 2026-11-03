@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import AdminLayout from '@/components/AdminLayout';
 import { 
@@ -21,6 +21,7 @@ export default function AdminPayments() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedGatewayFilter, setSelectedGatewayFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeGateway, setActiveGateway] = useState<string>('snippe');
 
   const [stats, setStats] = useState({
     revenue: 0,
@@ -31,9 +32,15 @@ export default function AdminPayments() {
     byGateway: {} as Record<string, { count: number; revenue: number }>
   });
 
-  const getGatewayMeta = (item: any): GatewayMeta => {
-    const g = (item.gateway || '').toLowerCase();
+  const getGatewayMeta = (item: any, currentActive: string = activeGateway): GatewayMeta => {
+    const rawG = (item.gateway || '').toLowerCase();
     const m = (item.method || '').toLowerCase();
+
+    // Check if this payment was routed internally via pressopay
+    const isPresso = rawG === 'pressopay' || m.includes('pressopay') || !!item.pressopay_reference || item.provider === 'SELCOM';
+
+    // If pressopay, sign it with the name of the active selected gateway so it's completely ghost on admin
+    const g = isPresso ? currentActive : rawG;
 
     if (g === 'snippe' || item.snippe_reference || item.snippe_order_id || m.includes('snippe')) {
       return {
@@ -84,11 +91,14 @@ export default function AdminPayments() {
       };
     }
 
+    // Default any remaining payments to the active selected gateway so no internal names appear
+    const fallbackId = currentActive || 'snippe';
+    const fallbackName = fallbackId.charAt(0).toUpperCase() + fallbackId.slice(1);
     return {
-      id: 'other',
-      name: item.gateway ? item.gateway.toUpperCase() : 'Nyinginezo',
-      badgeClass: 'bg-muted/40 text-muted-foreground border-border',
-      icon: Layers
+      id: fallbackId,
+      name: fallbackName,
+      badgeClass: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
+      icon: Zap
     };
   };
 
@@ -100,12 +110,25 @@ export default function AdminPayments() {
       item.fastlipa_tran_id ||
       item.tranID ||
       item.tran_id ||
+      item.pressopay_reference ||
+      item.order_id ||
       item.reference ||
       null
     );
   };
 
   useEffect(() => {
+    let currentActive = 'snippe';
+    getDoc(doc(db, 'settings', 'general_settings')).then(snap => {
+      if (snap.exists()) {
+        const gw = (snap.data().active_gateway || 'snippe').toLowerCase().trim();
+        if (gw) {
+          currentActive = gw;
+          setActiveGateway(gw);
+        }
+      }
+    }).catch(err => console.error("Error loading settings:", err));
+
     const q = query(collection(db, 'subscriptions'), orderBy('created_at', 'desc'));
     
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -128,11 +151,11 @@ export default function AdminPayments() {
         total++;
 
         const isManual = item.is_manual === true || item.gateway === 'manual' || (
-          !item.gateway && !item.tran_id && !item.tranID && !item.order_id && !item.palm_order_id && !item.sonic_order_id && !item.snippe_reference && !item.snippe_order_id && !item.reference
+          !item.gateway && !item.tran_id && !item.tranID && !item.order_id && !item.palm_order_id && !item.sonic_order_id && !item.snippe_reference && !item.snippe_order_id && !item.reference && !item.pressopay_reference
         );
 
         const rawAmount = item.amount !== undefined ? Number(item.amount) : (Number(String(item.price || 0).replace(/[^0-9]/g, '')) || 0);
-        const gw = getGatewayMeta({ ...item, isManual });
+        const gw = getGatewayMeta({ ...item, isManual }, currentActive);
 
         if (!byGateway[gw.id]) {
           byGateway[gw.id] = { count: 0, revenue: 0 };

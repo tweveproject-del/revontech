@@ -158,9 +158,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleDeepLink(intent: Intent?) {
         val route = intent?.getStringExtra("route")
-        if (route == "payment" && auth.currentUser != null) {
-            bottomNavigation.selectedItemId = R.id.nav_payment
-            loadPaymentFragment()
+        if (auth.currentUser != null) {
+            if (route == "payment") {
+                loadPaymentFragment()
+            } else if (route == "matches") {
+                bottomNavigation.selectedItemId = R.id.nav_matches
+                loadMatchesFragment()
+            }
         }
     }
 
@@ -175,8 +179,8 @@ class MainActivity : AppCompatActivity() {
                     loadMoviesFragment()
                     true
                 }
-                R.id.nav_payment -> {
-                    loadPaymentFragment()
+                R.id.nav_matches -> {
+                    loadMatchesFragment()
                     true
                 }
                 R.id.nav_profile -> {
@@ -221,6 +225,12 @@ class MainActivity : AppCompatActivity() {
     fun loadMoviesFragment() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_container, MoviesFragment())
+            .commit()
+    }
+
+    fun loadMatchesFragment() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragment_container, MatchesFragment())
             .commit()
     }
 

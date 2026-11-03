@@ -17,3 +17,6 @@
 
 # Keep system classes
 -keep class androidx.swiperefreshlayout.widget.SwipeRefreshLayout { *; }
+
+# Keep app data models and activities for Firestore and Intent serialization
+-keep class com.revontech.tv.** { *; }

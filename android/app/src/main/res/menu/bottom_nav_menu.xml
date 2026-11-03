@@ -9,9 +9,9 @@
         android:icon="@drawable/ic_movie"
         android:title="Movies" />
     <item
-        android:id="@+id/nav_payment"
-        android:icon="@drawable/ic_payment"
-        android:title="Payment" />
+        android:id="@+id/nav_matches"
+        android:icon="@drawable/ic_matches"
+        android:title="Matches" />
     <item
         android:id="@+id/nav_profile"
         android:icon="@drawable/ic_profile"

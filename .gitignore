@@ -46,3 +46,5 @@ import-direct.cjs
 movies-import.json
 add-sample-movies.html
 import-movies.html
+
+channels_dump*.json
