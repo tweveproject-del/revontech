@@ -640,10 +640,9 @@ const UniversalPlayer = ({
                             stallEnabled: true,
                             stallThreshold: 1,
                             stallSkip: 0.1,
-                            jumpLargeGaps: true,
-                            smallGapLimit: 1.5,
                         },
                         manifest: {
+                            defaultPresentationDelay: 10,
                             retryParameters: {
                                 maxAttempts: 4,
                                 baseDelay: 250,
@@ -655,7 +654,6 @@ const UniversalPlayer = ({
                                 ignoreMinBufferTime: true,
                                 autoCorrectDrift: true,
                                 ignoreSuggestedPresentationDelay: false,
-                                defaultPresentationDelay: 10,
                                 ignoreEmptyAdaptationSet: true,
                             },
                         },
