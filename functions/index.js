@@ -1677,3 +1677,92 @@ exports.fawaStream = onRequest(
     }
   }
 );
+
+exports.dashProxy = onRequest(
+  {
+    timeoutSeconds: 30,
+    memory: '256MiB',
+    cors: true,
+  },
+  async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', '*');
+    if (req.method === 'OPTIONS') {
+      return res.status(204).send('');
+    }
+
+    try {
+      const reqUrl = new URL(req.url || '/', 'https://revontech-6c62d.web.app');
+      const prefix = '/api/dash-proxy/';
+      let rel = reqUrl.pathname.startsWith(prefix)
+        ? reqUrl.pathname.slice(prefix.length)
+        : reqUrl.pathname.replace(/^\/+/, '');
+      const parts = rel.split('/').filter(Boolean);
+      if (parts.length < 2) {
+        return res.status(400).send('Missing DASH proxy target');
+      }
+
+      const encodedBase = decodeURIComponent(parts[0]);
+      const baseB64 = encodedBase.replace(/-/g, '+').replace(/_/g, '/');
+      const baseDir = Buffer.from(baseB64, 'base64').toString('utf8');
+      if (!baseDir.startsWith('http://') && !baseDir.startsWith('https://')) {
+        return res.status(400).send('Invalid DASH base');
+      }
+
+      const safePath = parts.slice(1).filter((s) => s !== '.' && s !== '..').join('/');
+      const targetUrl = new URL(safePath + (reqUrl.search || ''), baseDir);
+      const isMpdRequest = safePath.toLowerCase().endsWith('.mpd');
+
+      const upstreamHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Accept: '*/*',
+        ...(isMpdRequest ? {} : { 'Accept-Encoding': 'identity' }),
+      };
+      if (req.headers.range) upstreamHeaders['Range'] = req.headers.range;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), isMpdRequest ? 6000 : 8000);
+      try {
+        const upstreamRes = await fetch(targetUrl.toString(), {
+          headers: upstreamHeaders,
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+
+        if (!upstreamRes.ok) {
+          clearTimeout(timeoutId);
+          return res.status(upstreamRes.status).send(`Upstream DASH error: ${upstreamRes.status}`);
+        }
+
+        const contentType = upstreamRes.headers.get('content-type') || '';
+        const isMpd = isMpdRequest || contentType.includes('dash+xml');
+
+        if (isMpd) {
+          const xml = await upstreamRes.text();
+          clearTimeout(timeoutId);
+          const proxyBaseHref = `/api/dash-proxy/${encodeURIComponent(encodedBase)}/`;
+          let rewritten = xml.replace(/<BaseURL[^>]*>[\s\S]*?<\/BaseURL>/gi, '');
+          rewritten = rewritten.replace(/<MPD\b([^>]*)>/i, `<MPD$1><BaseURL>${proxyBaseHref}</BaseURL>`);
+          res.setHeader('Content-Type', 'application/dash+xml');
+          res.setHeader('Cache-Control', 'private, max-age=1');
+          return res.status(200).send(rewritten);
+        }
+
+        const buf = Buffer.from(await upstreamRes.arrayBuffer());
+        clearTimeout(timeoutId);
+        if (contentType) res.setHeader('Content-Type', contentType);
+        const contentRange = upstreamRes.headers.get('content-range');
+        if (contentRange) res.setHeader('Content-Range', contentRange);
+        res.setHeader('Content-Length', String(buf.byteLength));
+        res.setHeader('Cache-Control', 'private, max-age=30');
+        return res.status(upstreamRes.status).send(buf);
+      } catch (err) {
+        clearTimeout(timeoutId);
+        return res.status(502).send(`DASH proxy error: ${err?.message || 'timeout'}`);
+      }
+    } catch (err) {
+      return res.status(400).send(err?.message || 'Bad DASH proxy request');
+    }
+  }
+);

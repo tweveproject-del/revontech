@@ -177,17 +177,17 @@ const UniversalPlayer = ({
     const [showControls, setShowControls] = useState(true);
     const controlsTimeoutRef = useRef(null);
 
-    // Load Shaka Player library
+    // Load Shaka Player & HLS.js in parallel
     useEffect(() => {
         const loadScripts = async () => {
-            // Load Shaka
+            const tasks = [];
             if (!window.shaka) {
-                await loadScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
+                tasks.push(loadScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js'));
             }
-            // Load HLS.js
             if (!window.Hls) {
-                await loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js');
+                tasks.push(loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js'));
             }
+            if (tasks.length > 0) await Promise.all(tasks);
             setShakaLoaded(true);
         };
         loadScripts();
@@ -522,6 +522,16 @@ const UniversalPlayer = ({
                 if (typeof window !== 'undefined' && (window.location.protocol === 'https:' || streamUrl.startsWith('http://'))) {
                     finalStreamUrl = `/api/proxy?url=${encodeURIComponent(streamUrl)}`;
                 }
+            } else if (!needsToken && streamUrl.includes('.mpd') && streamUrl.includes('cdn77.org')) {
+                try {
+                    const u = new URL(streamUrl);
+                    const lastSlash = u.pathname.lastIndexOf('/');
+                    const dirPath = lastSlash >= 0 ? u.pathname.slice(0, lastSlash + 1) : '/';
+                    const fileName = lastSlash >= 0 ? u.pathname.slice(lastSlash + 1) || 'manifest.mpd' : 'manifest.mpd';
+                    const baseDir = `${u.origin}${dirPath}`;
+                    const encodedBase = btoa(baseDir).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                    finalStreamUrl = `/api/dash-proxy/${encodedBase}/${fileName}${u.search || ''}`;
+                } catch {}
             }
 
             const video = videoRef.current;
@@ -611,28 +621,50 @@ const UniversalPlayer = ({
                         console.log('[UniversalPlayer] No DRM keys found, skipping DRM config');
                     }
 
-                    // Configure retry/network settings for resilience (Reference pattern)
+                    // Configure retry/network settings for fast startup + stable live buffer
                     player.configure({
                         streaming: {
                             retryParameters: {
-                                maxAttempts: 6,
-                                baseDelay: 1000,
+                                maxAttempts: 4,
+                                baseDelay: 250,
                                 backoffFactor: 1.5,
-                                fuzzFactor: 0.5,
+                                timeout: 10000,
+                                fuzzFactor: 0.25,
                             },
-                            // Start playback quickly (rebufferingGoal) but keep a LARGE buffer ahead
-                            // (bufferingGoal) so proxy/network jitter doesn't cause freezing.
-                            bufferingGoal: 30,
-                            rebufferingGoal: 0.5,
-                            bufferBehind: 30,
+                            bufferingGoal: 14,
+                            rebufferingGoal: 1.5,
+                            bufferBehind: 20,
+                            startAtSegmentBoundary: true,
+                            ignoreTextStreamFailures: true,
+                            alwaysStreamText: false,
                             stallEnabled: true,
                             stallThreshold: 1,
+                            stallSkip: 0.1,
+                            jumpLargeGaps: true,
+                            smallGapLimit: 1.5,
                         },
                         manifest: {
                             retryParameters: {
-                                maxAttempts: 6,
-                                baseDelay: 500,
+                                maxAttempts: 4,
+                                baseDelay: 250,
+                                backoffFactor: 1.5,
+                                timeout: 8000,
+                                fuzzFactor: 0.25,
                             },
+                            dash: {
+                                ignoreMinBufferTime: true,
+                                autoCorrectDrift: true,
+                                ignoreSuggestedPresentationDelay: false,
+                                defaultPresentationDelay: 10,
+                                ignoreEmptyAdaptationSet: true,
+                            },
+                        },
+                        abr: {
+                            enabled: true,
+                            defaultBandwidthEstimate: 450000,
+                            switchInterval: 3,
+                            bandwidthUpgradeTarget: 0.75,
+                            bandwidthDowngradeTarget: 0.9,
                         },
                     });
 
@@ -858,8 +890,10 @@ const UniversalPlayer = ({
 
         startPlayback();
 
-        // Refresh token every 2 minutes
-        intervalId = setInterval(fetchCdnToken, 2 * 60 * 1000);
+        // Refresh token every 2 minutes only for AzamTV CDN streams
+        if (isAzamCdnUrl(streamUrl)) {
+            intervalId = setInterval(fetchCdnToken, 2 * 60 * 1000);
+        }
 
         return () => {
             cancelled = true;

@@ -17,8 +17,10 @@ export function buildStreamUrl(rawUrl: string, token?: string): string {
 
   const trimmedToken = (token || '').trim();
 
-  // Check if it's an Azam stream
-  const isAzam = rawUrl.includes('/live/eds/') || rawUrl.includes('azamtvltd') || rawUrl.includes('/eds/');
+  // Check if it's an AzamTV token-gated stream (exclude cdn77.org ClearKey streams)
+  const isAzam =
+    !rawUrl.toLowerCase().includes('cdn77.org') &&
+    (rawUrl.includes('/live/eds/') || rawUrl.includes('azamtvltd') || rawUrl.includes('/eds/'));
 
   if (isAzam && trimmedToken) {
     // If it's a media segment/sub-resource, preserve the segment path!

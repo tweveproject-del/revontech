@@ -58,6 +58,7 @@
         { "source": "/api/pressopay/webhook", "function": "pressopayWebhook" },
         { "source": "/api/snippe/**", "function": "snippeApi" },
         { "source": "/api/movie-proxy/**", "function": "movieProxy" },
+        { "source": "/api/dash-proxy/**", "function": "dashProxy" },
         { "source": "/api/fawa-matches/**", "function": "fawaMatches" },
         { "source": "/api/fawa-matches", "function": "fawaMatches" },
         { "source": "/api/fawa-stream/**", "function": "fawaStream" },
