@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/api/afrozstream/stream",
+      "destination": "/api/afrozstream/stream.js"
+    },
+    {
+      "source": "/api/afrozstream/license",
+      "destination": "/api/afrozstream/license.js"
+    },
+    {
       "source": "/api/fastlipa/:match*",
       "destination": "https://api.fastlipa.com/:match*"
     },

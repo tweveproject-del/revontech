@@ -1,160 +1,42 @@
 /**
- * CDN Token Service for RevonTV.
- * Modeled directly on Tweve Max (CdnTokenManager.kt & CdnTokenApi.kt).
- *
- * Implements high-speed in-memory caching and multi-tier fallbacks:
- * 1. In-memory valid token (instant, 0ms)
- * 2. Firestore `tokens/global` or `cdn_config/token`
- * 3. Primary Upstream API: https://www.tweve.online/api/cdn-token?key=twv_MHHEAjtKJBwCsjk3aMinGOwX
- * 4. Hosted App Self-Heal: https://tweve--chui-tvpro-abffa.us-east4.hosted.app/api/cdn-refresh
- * 5. Cloud Function trigger: refreshCdnTokenHttp
+ * Stream & Token helpers for RevonTech.
+ * Legacy tweve.online token-sharing endpoints have been removed;
+ * protected channels resolve 100% server-side via /api/afrozstream/*.
  */
 
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from './firebase';
-
-const API_KEY = 'twv_MHHEAjtKJBwCsjk3aMinGOwX';
-const PRIMARY_UPSTREAM_URL = `https://www.tweve.online/api/cdn-token?key=${API_KEY}`;
-const HOSTED_REFRESH_URL = 'https://tweve--chui-tvpro-abffa.us-east4.hosted.app/api/cdn-refresh';
-const CF_TRIGGER_URL = 'https://us-central1-revontech-6c62d.cloudfunctions.net/refreshCdnTokenHttp';
-
-interface CachedToken {
-  token: string;
-  cdnHost: string;
-  expiresAt: number; // unix timestamp in ms
+export async function getCdnToken(): Promise<{ token: string; cdnHost: string }> {
+  return { token: '', cdnHost: '' };
 }
 
-let memoryToken: CachedToken | null = null;
-
-/**
- * Parses JWT expiration ('exp') claim into epoch milliseconds.
- */
-function parseJwtExp(jwt: string): number {
-  try {
-    const parts = jwt.split('.');
-    if (parts.length < 2) return 0;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const jsonStr = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    const parsed = JSON.parse(jsonStr);
-    const exp = Number(parsed.exp);
-    if (!isNaN(exp) && exp > 0) {
-      // If in seconds (standard JWT), convert to ms
-      return exp < 1e11 ? exp * 1000 : exp;
-    }
-  } catch {}
-  return 0;
-}
-
-/**
- * Returns whether a given token is still fresh (at least 60s remaining).
- */
-function isFresh(cached: CachedToken | null): boolean {
-  if (!cached || !cached.token) return false;
-  const now = Date.now();
-  // If no exp claim was parsed, consider it valid for 10 minutes from retrieval
-  if (!cached.expiresAt) return true;
-  return cached.expiresAt - now > 60_000;
-}
-
-/**
- * Fetches the active CDN token using the fastest available channel.
- */
-export async function getCdnToken(forceRefresh = false): Promise<{ token: string; cdnHost: string }> {
-  // 1. Fast in-memory check
-  if (!forceRefresh && isFresh(memoryToken)) {
-    return { token: memoryToken!.token, cdnHost: memoryToken!.cdnHost };
-  }
-
-  const defaultHost = 'https://cdnedgch2.azamtvltd.co.tz';
-  let resolvedToken = '';
-  let resolvedHost = defaultHost;
-
-  // 2. Firestore lookup (fastest & most reliable across users)
-  if (!forceRefresh) {
-    try {
-      const snap = await getDoc(doc(db, 'tokens', 'global'));
-      if (snap.exists()) {
-        const data = snap.data();
-        const tok = (data?.value || data?.token || '').toString().trim();
-        if (tok && tok.length > 20) {
-          const exp = parseJwtExp(tok);
-          resolvedToken = tok;
-          resolvedHost = (data?.cdnHost || defaultHost).toString().trim();
-          memoryToken = { token: resolvedToken, cdnHost: resolvedHost, expiresAt: exp };
-          return { token: resolvedToken, cdnHost: resolvedHost };
-        }
-      }
-    } catch (err) {
-      console.warn('[tokenService] Firestore read failed:', err);
-    }
-  }
-
-  // 3. Primary Upstream Endpoint (identical to Tweve Max)
-  try {
-    // Try local proxy first if on localhost to avoid CORS, or direct upstream
-    const fetchUrl = window.location.hostname === 'localhost' ? `/api/cdn-token?key=${API_KEY}` : PRIMARY_UPSTREAM_URL;
-    const res = await fetch(fetchUrl, { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      const tok = (data.token || data.value || '').toString().trim();
-      if (tok && tok.length > 20) {
-        resolvedToken = tok;
-        resolvedHost = (data.cdnHost || defaultHost).toString().trim();
-        const exp = data.exp ? Number(data.exp) * 1000 : parseJwtExp(tok);
-        memoryToken = { token: resolvedToken, cdnHost: resolvedHost, expiresAt: exp };
-        return { token: resolvedToken, cdnHost: resolvedHost };
-      }
-    }
-  } catch (err) {
-    console.warn('[tokenService] Upstream fetch failed, trying fallbacks:', err);
-  }
-
-  // 4. Hosted App Self-Heal Endpoint
-  try {
-    const res = await fetch(HOSTED_REFRESH_URL, { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      const tok = (data.token || '').toString().trim();
-      if (tok && tok.length > 20) {
-        resolvedToken = tok;
-        resolvedHost = (data.cdnHost || defaultHost).toString().trim();
-        const exp = parseJwtExp(tok);
-        memoryToken = { token: resolvedToken, cdnHost: resolvedHost, expiresAt: exp };
-        return { token: resolvedToken, cdnHost: resolvedHost };
-      }
-    }
-  } catch (err) {
-    console.warn('[tokenService] Hosted self-heal fetch failed:', err);
-  }
-
-  // 5. Cloud Function trigger fallback
-  try {
-    const res = await fetch(CF_TRIGGER_URL, { cache: 'no-store' });
-    if (res.ok) {
-      const snap = await getDoc(doc(db, 'tokens', 'global'));
-      if (snap.exists()) {
-        const val = (snap.data()?.value || '').toString().trim();
-        if (val) {
-          resolvedToken = val;
-          const exp = parseJwtExp(val);
-          memoryToken = { token: val, cdnHost: defaultHost, expiresAt: exp };
-          return { token: val, cdnHost: defaultHost };
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[tokenService] Cloud function trigger failed:', err);
-  }
-
-  // 6. Hardcoded fallback if all network requests fail
-  if (!resolvedToken) {
-    resolvedToken = 'eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJleHAiOiIxNzkyMjQ3ODY5Iiwic2lwIjoiIiwicGF0aCI6IiIsInNlc3Npb25fY2RuX2lkIjoiNmNiZDY4OTMxMTk3MjI3YSIsInNlc3Npb25faWQiOiIiLCJjbGllbnRfaWQiOiI0ODQwODMyIiwiZGV2aWNlX2lkIjoiIiwibWF4X3Nlc3Npb25zIjowLCJzZXNzaW9uX2R1cmF0aW9uIjowLCJ1cmwiOiJodHRwczovLzEwMi4yMDguMjQ0LjkiLCJzZXNzaW9uX3RpbWVvdXQiOjAsImF1ZCI6IjciLCJzb3VyY2VzIjpbM119.qKIikEzzs_BLXhL65YSGC3xoJVbWLAf3Ub1G-bSOj2isPfLwwqxuZAhzEYyoQA3V0GCga6uNCjU2adOiTj9rjw==';
-  }
-
-  return { token: resolvedToken, cdnHost: defaultHost };
+export function matchAfrozstreamChannelId(channelName?: string | null): string | null {
+  const n = String(channelName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!n) return null;
+  if (n.includes('azam') && (n.includes('1') || n.includes('one hd'))) return 'AzamSports1HD';
+  if (n.includes('azam') && n.includes('2')) return 'AzamSport2';
+  if (n.includes('azam') && n.includes('3')) return 'AzamSport3';
+  if (n.includes('azam') && n.includes('4')) return 'AzamSport4';
+  if (n.includes('azam') && n.includes('5')) return 'AzamSport5';
+  if (n === 'azam one' || n === 'azamone') return 'AzamOne';
+  if (n === 'azam two' || n === 'azamtwo') return 'AzamTwo';
+  if (n.includes('sinema') && n.includes('zetu')) return 'SinemaZetu';
+  if (n === 'zbc 2' || n === 'zbc2') return 'ZBC2';
+  if (n === 'zbc' || n === 'zbc tv' || n === 'zbctv') return 'ZBCTV';
+  if (n === 'utv') return 'UTV';
+  if (n.includes('wasafi')) return 'WasafiTV';
+  if (n.includes('crown')) return 'CrownTV';
+  if (n.includes('aljazeera') || n.includes('al jazeera')) return 'AlJazeera';
+  if (n.includes('national geographic wild') || n === 'natgeo wild') return 'NatGeoWild';
+  if (n.includes('africa news')) return 'AfricaNews';
+  if (n.includes('bbc news')) return 'BBCNews';
+  if (n.includes('tv3')) return 'TV3Sports';
+  if (n === 'boing') return 'Boing';
+  if (n === 'bcn') return 'BCN';
+  if (n === 'foodies') return 'Foodies';
+  if (n.includes('nina')) return 'NinaTV';
+  if (n.includes('music box dance')) return 'MusicBoxDance';
+  if (n.includes('mbc action')) return 'MBCAction';
+  if (n === 'cgtn') return 'CGTN';
+  if (n.includes('arise')) return 'AriseandShine';
+  if (n.includes('colors')) return 'ColorsMena';
+  return null;
 }

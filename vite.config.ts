@@ -1,7 +1,8 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import { mintAfrozstreamChannel } from "./api/afrozstream/_shared.js";
 
 const FAWA_BASE_URL = "http://www.fawanews.sc/";
 const FAWA_USER_AGENT =
@@ -569,8 +570,76 @@ function fawaDevPlugin() {
   };
 }
 
+function afrozstreamDevPlugin(apiKey: string) {
+  if (apiKey && !process.env.AFROZSTREAM_API_KEY) {
+    process.env.AFROZSTREAM_API_KEY = apiKey;
+  }
+  return {
+    name: "afrozstream-dev-middleware",
+    configureServer(server: any) {
+      server.middlewares.use(async (req: any, res: any, next: any) => {
+        const reqUrl = String(req.url || "");
+        if (!reqUrl.startsWith("/api/afrozstream/")) return next();
+        try {
+          const parsed = new URL(reqUrl, "http://localhost");
+          const ch = (parsed.searchParams.get("ch") || "").trim();
+          if (!ch) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: "Missing channel id" }));
+            return;
+          }
+          const minted = await mintAfrozstreamChannel(ch);
+          if (!minted) {
+            res.statusCode = 502;
+            res.end(JSON.stringify({ error: "Afrozstream unavailable" }));
+            return;
+          }
+          if (parsed.pathname === "/api/afrozstream/stream") {
+            res.statusCode = 302;
+            res.setHeader("Location", minted.mpdUrl);
+            res.setHeader("Cache-Control", "no-store");
+            res.end();
+            return;
+          }
+          if (parsed.pathname === "/api/afrozstream/license") {
+            if (req.method === "OPTIONS") {
+              res.statusCode = 204;
+              res.end();
+              return;
+            }
+            const chunks: Buffer[] = [];
+            for await (const c of req) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+            const challenge = Buffer.concat(chunks);
+            const up = await fetch(minted.widevineLicenseServer, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "nv-authorizations": minted.authXmlToken,
+              },
+              body: challenge,
+            });
+            const buf = Buffer.from(await up.arrayBuffer());
+            res.statusCode = up.status;
+            res.setHeader("Content-Type", up.headers.get("content-type") || "application/octet-stream");
+            res.setHeader("Cache-Control", "no-store");
+            res.end(buf);
+            return;
+          }
+        } catch (err: any) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: err?.message || "Dev middleware error" }));
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  return {
   server: {
     host: "::",
     port: 8080,
@@ -609,10 +678,6 @@ export default defineConfig(({ mode }) => ({
           tenantCode: "azamtv",
         },
       },
-      "/api/cdn-token": {
-        target: "https://www.tweve.online",
-        changeOrigin: true,
-      },
       "/api/payment/initiate": {
         target: "https://us-central1-revontech-6c62d.cloudfunctions.net",
         changeOrigin: true,
@@ -630,10 +695,11 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  plugins: [react(), fawaDevPlugin(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react(), fawaDevPlugin(), afrozstreamDevPlugin(env.AFROZSTREAM_API_KEY || ""), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
   },
-}));
+};
+});

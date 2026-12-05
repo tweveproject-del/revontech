@@ -14,7 +14,7 @@ import ChannelMeta from '@/components/player/ChannelMeta';
 import RecommendedChannels from '@/components/player/RecommendedChannels';
 import LiveReactions from '@/components/player/LiveReactions';
 import UniversalPlayer from '@/components/player/UniversalPlayer';
-import { getCdnToken } from '@/lib/tokenService';
+import { getCdnToken, matchAfrozstreamChannelId } from '@/lib/tokenService';
 
 interface Channel {
   id: string;
@@ -181,24 +181,34 @@ export default function Player() {
             </div>
           </div>
 
-          {channel ? (
-            <UniversalPlayer
-              key={`live-${channel.id}-${token}`}
-              streamUrl={channel.url}
-              linkType={channel.type}
-              drmConfig={{
-                drmClearKey: channel.drmClearKey,
-                drmKid: channel.drmKid || channel.kid,
-                drmKey: channel.drmKey || channel.key,
-              }}
-              globalToken={token}
-              isPremium={isPremium}
-              requiresPayment={!isChannelFree}
-              isLive={true}
-              poster={channel.img_url || ''}
-              programInfo={channel.schedule ? { title: channel.schedule } : null}
-            />
-          ) : (
+          {channel ? (() => {
+            const afroId = matchAfrozstreamChannelId(channel.name);
+            const resolvedUrl = afroId
+              ? `/api/afrozstream/stream?ch=${encodeURIComponent(afroId)}`
+              : channel.url;
+            const resolvedType = afroId ? 'DASH' : channel.type;
+            const resolvedDrm = afroId
+              ? { drmUrl: `/api/afrozstream/license?ch=${encodeURIComponent(afroId)}` }
+              : {
+                  drmClearKey: channel.drmClearKey,
+                  drmKid: channel.drmKid || channel.kid,
+                  drmKey: channel.drmKey || channel.key,
+                };
+            return (
+              <UniversalPlayer
+                key={`live-${channel.id}-${afroId || token}`}
+                streamUrl={resolvedUrl}
+                linkType={resolvedType}
+                drmConfig={resolvedDrm}
+                globalToken={token}
+                isPremium={isPremium}
+                requiresPayment={!isChannelFree}
+                isLive={true}
+                poster={channel.img_url || ''}
+                programInfo={channel.schedule ? { title: channel.schedule } : null}
+              />
+            );
+          })() : (
             <div className="w-full h-full flex items-center justify-center bg-black">
               <Loader2 className="w-8 h-8 text-primary animate-spin" />
             </div>

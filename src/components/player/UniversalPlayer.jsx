@@ -608,8 +608,23 @@ const UniversalPlayer = ({
                     console.log('[UniversalPlayer] DRM Config:', JSON.stringify(drmConfig));
                     console.log('[UniversalPlayer] Parsed ClearKeys:', JSON.stringify(clearKeys));
 
-                    // Configure DRM ClearKey if available (Reference pattern: separate configure call)
-                    if (Object.keys(clearKeys).length > 0) {
+                    // Configure Widevine DRM if drmUrl provided, else ClearKey if available
+                    if (drmConfig.drmUrl) {
+                        player.configure({
+                            drm: {
+                                servers: {
+                                    'com.widevine.alpha': drmConfig.drmUrl,
+                                },
+                                advanced: {
+                                    'com.widevine.alpha': {
+                                        videoRobustness: 'SW_SECURE_CRYPTO',
+                                        audioRobustness: 'SW_SECURE_CRYPTO',
+                                    },
+                                },
+                            },
+                        });
+                        console.log('[UniversalPlayer] Widevine DRM configured');
+                    } else if (Object.keys(clearKeys).length > 0) {
                         player.configure({
                             drm: {
                                 clearKeys: clearKeys,
@@ -659,16 +674,25 @@ const UniversalPlayer = ({
                         },
                         abr: {
                             enabled: true,
-                            defaultBandwidthEstimate: 450000,
-                            switchInterval: 3,
-                            bandwidthUpgradeTarget: 0.75,
+                            defaultBandwidthEstimate: 6000000,
+                            switchInterval: 2,
+                            bandwidthUpgradeTarget: 0.7,
                             bandwidthDowngradeTarget: 0.9,
                         },
                     });
 
-                    // Error listener — includes 403 recovery
+                    // Error listener — includes 403 recovery & 6001 guard
                     player.addEventListener('error', async (event) => {
                         const detail = event.detail;
+                        if (detail?.code === 6001) {
+                            const msg = 'Widevine DRM is not supported in this browser. Open in Google Chrome or Microsoft Edge.';
+                            setInternalError(msg);
+                            setIsBuffering(false);
+                            setLoading(false);
+                            if (onLoading) onLoading(false);
+                            if (onError) onError(msg);
+                            return;
+                        }
                         // Extract actual error info from minified Shaka error
                         const errorInfo = {
                             code: detail?.code,
