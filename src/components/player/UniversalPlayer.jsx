@@ -449,6 +449,15 @@ const UniversalPlayer = ({
 
         const handleReload = (err) => {
             console.error("[UniversalPlayer] Playback Error:", err);
+            if (err?.code === 6001) {
+                const msg = 'Widevine DRM is not available in this browser/webview. Please open in Chrome, Edge, or Firefox.';
+                clearLoadingTimeout();
+                setInternalError(msg);
+                setLoading(false);
+                if (onError) onError(msg);
+                if (onLoading) onLoading(false);
+                return;
+            }
             if (retryCount < maxRetries) {
                 const delay = Math.min(2000 * (retryCount + 1), 10000);
                 retryTimeoutRef.current = setTimeout(() => {
@@ -537,8 +546,9 @@ const UniversalPlayer = ({
             const video = videoRef.current;
             if (!video) return;
 
-            const isDirect = linkType === 'DIRECT' || linkType === 'direct' || finalStreamUrl.includes('.mp4') || finalStreamUrl.includes('.webm');
-            const isDash = !isDirect && (linkType === 'dash' || linkType === 'mpd' || linkType?.toUpperCase() === 'DRM' || streamUrl.includes('.mpd'));
+            const normalizedLinkType = (linkType || '').toUpperCase();
+            const isDirect = normalizedLinkType === 'DIRECT' || finalStreamUrl.includes('.mp4') || finalStreamUrl.includes('.webm');
+            const isDash = !isDirect && (normalizedLinkType === 'DASH' || normalizedLinkType === 'MPD' || normalizedLinkType === 'DRM' || streamUrl.includes('.mpd') || streamUrl.includes('/api/afrozstream/'));
             console.log('[UniversalPlayer] Stream type:', isDirect ? 'DIRECT' : (isDash ? 'DASH' : 'HLS'), '| linkType:', linkType, '| finalStreamUrl:', finalStreamUrl);
 
             try {
@@ -924,7 +934,7 @@ const UniversalPlayer = ({
             if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
             cleanup();
         };
-    }, [streamUrl, shakaLoaded, retryCount, drmConfig.drmClearKey, drmConfig.drmKid, drmConfig.drmKey, showPaywall, fetchCdnToken]);
+    }, [streamUrl, linkType, shakaLoaded, retryCount, drmConfig.drmClearKey, drmConfig.drmKid, drmConfig.drmKey, drmConfig.drmUrl, showPaywall, fetchCdnToken]);
 
     // Periodic token freshness check handled by setInterval inside main useEffect now
 
@@ -944,7 +954,7 @@ const UniversalPlayer = ({
                     <div className="error-icon">⚠️</div>
                     <p className="error-title">Playback Error</p>
                     <p className="error-message">{internalError}</p>
-                    <button className="error-retry-btn" onClick={() => { setRetryCount(0); setInternalError(null); }}>
+                    <button className="error-retry-btn" onClick={() => { setInternalError(null); setRetryCount((c) => c + 1); }}>
                         <i className="fas fa-redo"></i> Retry Now
                     </button>
                 </div>
