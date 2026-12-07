@@ -1,13 +1,26 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "vite",
+      "rewrites": [
+        {
+          "source": "/api/afrozstream/stream",
+          "destination": "/api/afrozstream/stream.js"
+        },
+        {
+          "source": "/api/afrozstream/license",
+          "destination": "/api/afrozstream/license.js"
+        },
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  },
   "rewrites": [
-    {
-      "source": "/api/afrozstream/stream",
-      "destination": "/api/afrozstream/stream.js"
-    },
-    {
-      "source": "/api/afrozstream/license",
-      "destination": "/api/afrozstream/license.js"
-    },
     {
       "source": "/api/fastlipa/:match*",
       "destination": "https://api.fastlipa.com/:match*"
@@ -26,7 +39,9 @@
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": {
+        "service": "app"
+      }
     }
   ]
 }
