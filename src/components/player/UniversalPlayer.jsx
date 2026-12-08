@@ -5,6 +5,19 @@ import { getCdnToken } from '../../lib/tokenService';
 import { db } from '../../lib/firebase';
 import { collection, query, getDocs } from 'firebase/firestore';
 
+if (typeof Map !== 'undefined' && !('getOrInsertComputed' in Map.prototype)) {
+    Object.defineProperty(Map.prototype, 'getOrInsertComputed', {
+        value: function (key, callback) {
+            if (this.has(key)) return this.get(key);
+            const val = callback(key);
+            this.set(key, val);
+            return val;
+        },
+        configurable: true,
+        writable: true,
+    });
+}
+
 const DEFAULT_PLAYER_PLANS = [
     {
         plan_key: 'siku_1',
@@ -175,15 +188,13 @@ const UniversalPlayer = ({
     const [isPlaying, setIsPlaying] = useState(autoPlay);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [showControls, setShowControls] = useState(true);
+    const [isBuffering, setIsBuffering] = useState(false);
     const controlsTimeoutRef = useRef(null);
 
-    // Load Shaka Player & HLS.js in parallel
+    // Load HLS.js (Shaka Player is imported from npm package like Tweve Stream)
     useEffect(() => {
         const loadScripts = async () => {
             const tasks = [];
-            if (!window.shaka) {
-                tasks.push(loadScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js'));
-            }
             if (!window.Hls) {
                 tasks.push(loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js'));
             }
@@ -416,11 +427,8 @@ const UniversalPlayer = ({
                 videoRef.current.pause();
                 videoRef.current.removeAttribute('src');
                 videoRef.current.load();
-                if (typeof videoRef.current.setMediaKeys === 'function') {
-                    await videoRef.current.setMediaKeys(null);
-                }
             } catch (e) {
-                console.warn('[UniversalPlayer] Error clearing video element media keys:', e);
+                console.warn('[UniversalPlayer] Error resetting video element:', e);
             }
         }
     };
@@ -596,22 +604,22 @@ const UniversalPlayer = ({
                 }
 
                 if (isDash) {
-                    // ===== DASH via Shaka Player (Reference pattern) =====
-                    let attempts = 0;
-                    while (!window.shaka && attempts < 20) {
-                        await new Promise(r => setTimeout(r, 200));
-                        attempts++;
+                    // ===== DASH via Shaka Player (npm package, matching Tweve Stream) =====
+                    const shakaMod = await import('shaka-player');
+                    const shaka = shakaMod.default || shakaMod;
+                    if (cancelled) return;
+                    try {
+                        shaka.polyfill?.installAll?.();
+                    } catch {}
+
+                    const player = new shaka.Player();
+                    if (typeof player.attach === 'function') {
+                        await player.attach(video);
                     }
-                    if (!window.shaka) {
-                        video.src = streamUrl;
-                        video.play().catch(() => {});
-                        setLoading(false);
-                        if (onLoading) onLoading(false);
+                    if (cancelled) {
+                        await player.destroy().catch(() => {});
                         return;
                     }
-
-                    window.shaka.polyfill.installAll();
-                    const player = new window.shaka.Player(video);
                     shakaRef.current = player;
 
                     const clearKeys = parseDrmKeys(drmConfig.drmClearKey, drmConfig.drmKid, drmConfig.drmKey);
@@ -627,18 +635,17 @@ const UniversalPlayer = ({
                                 },
                                 advanced: {
                                     'com.widevine.alpha': {
-                                        videoRobustness: 'SW_SECURE_CRYPTO',
-                                        audioRobustness: 'SW_SECURE_CRYPTO',
+                                        videoRobustness: ['SW_SECURE_CRYPTO'],
+                                        audioRobustness: ['SW_SECURE_CRYPTO'],
                                     },
                                 },
                             },
                         });
-                        console.log('[UniversalPlayer] Widevine DRM configured');
+                        console.log('[UniversalPlayer] Widevine DRM configured (SW_SECURE_CRYPTO)');
                     } else if (Object.keys(clearKeys).length > 0) {
                         player.configure({
                             drm: {
                                 clearKeys: clearKeys,
-                                preferredKeySystems: ['org.w3.clearkey'],
                             },
                         });
                         console.log('[UniversalPlayer] DRM ClearKey configured');
@@ -646,40 +653,32 @@ const UniversalPlayer = ({
                         console.log('[UniversalPlayer] No DRM keys found, skipping DRM config');
                     }
 
-                    // Configure retry/network settings for fast startup + stable live buffer
+                    // Configure fast startup + stable live buffer (aligned with Tweve Stream)
                     player.configure({
                         streaming: {
                             retryParameters: {
-                                maxAttempts: 4,
-                                baseDelay: 250,
+                                maxAttempts: 8,
+                                baseDelay: 1000,
                                 backoffFactor: 1.5,
-                                timeout: 10000,
-                                fuzzFactor: 0.25,
+                                fuzzFactor: 0.5,
                             },
-                            bufferingGoal: 14,
-                            rebufferingGoal: 1.5,
-                            bufferBehind: 20,
-                            startAtSegmentBoundary: true,
+                            lowLatencyMode: true,
+                            bufferingGoal: 6,
+                            rebufferingGoal: 0.5,
+                            bufferBehind: 15,
                             ignoreTextStreamFailures: true,
-                            alwaysStreamText: false,
+                            preferNativeHls: false,
                             stallEnabled: true,
                             stallThreshold: 1,
-                            stallSkip: 0.1,
                         },
                         manifest: {
-                            defaultPresentationDelay: 10,
                             retryParameters: {
-                                maxAttempts: 4,
-                                baseDelay: 250,
-                                backoffFactor: 1.5,
-                                timeout: 8000,
-                                fuzzFactor: 0.25,
+                                maxAttempts: 8,
+                                baseDelay: 500,
                             },
                             dash: {
                                 ignoreMinBufferTime: true,
                                 autoCorrectDrift: true,
-                                ignoreSuggestedPresentationDelay: false,
-                                ignoreEmptyAdaptationSet: true,
                             },
                         },
                         abr: {
@@ -691,12 +690,38 @@ const UniversalPlayer = ({
                         },
                     });
 
+                    player.addEventListener('buffering', (event) => {
+                        const buf = Boolean(event?.buffering);
+                        setIsBuffering(buf);
+                        if (!buf) {
+                            setLoading(false);
+                            if (onLoading) onLoading(false);
+                        }
+                    });
+
+                    video.onloadeddata = () => {
+                        setIsBuffering(false);
+                        setLoading(false);
+                        if (onLoading) onLoading(false);
+                    };
+                    video.oncanplay = () => {
+                        setIsBuffering(false);
+                        setLoading(false);
+                        if (onLoading) onLoading(false);
+                    };
+                    video.onplaying = () => {
+                        setIsBuffering(false);
+                        setLoading(false);
+                        if (onLoading) onLoading(false);
+                    };
+
                     // Error listener — includes 403 recovery & 6001 guard
                     player.addEventListener('error', async (event) => {
                         const detail = event.detail;
                         if (detail?.code === 6001) {
                             const msg = 'Widevine DRM is not supported in this browser. Open in Google Chrome or Microsoft Edge.';
                             setInternalError(msg);
+                            setIsBuffering(false);
                             setLoading(false);
                             if (onLoading) onLoading(false);
                             if (onError) onError(msg);
@@ -729,11 +754,12 @@ const UniversalPlayer = ({
                         }
                     });
 
-
-
-
                     console.log('[UniversalPlayer] Loading DASH stream via Shaka:', finalStreamUrl);
-                    await player.load(finalStreamUrl, undefined, 'application/dash+xml');
+                    if (finalStreamUrl.includes('.mpd')) {
+                        await player.load(finalStreamUrl);
+                    } else {
+                        await player.load(finalStreamUrl, undefined, 'application/dash+xml');
+                    }
                     await playMediaWithFallback(video);
                     clearLoadingTimeout();
                     setLoading(false);
@@ -914,6 +940,16 @@ const UniversalPlayer = ({
                     video.currentTime = initialTime;
                 }
             } catch (err) {
+                if (err?.code === 6001) {
+                    const msg = 'Widevine DRM is not supported in this browser. Open in Google Chrome or Microsoft Edge.';
+                    clearLoadingTimeout();
+                    setInternalError(msg);
+                    setIsBuffering(false);
+                    setLoading(false);
+                    if (onLoading) onLoading(false);
+                    if (onError) onError(msg);
+                    return;
+                }
                 console.error('Playback startup error (full):', err, JSON.stringify(err, Object.getOwnPropertyNames(err || {})));
                 handleReload(err);
             }
