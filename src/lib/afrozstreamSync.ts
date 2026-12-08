@@ -45,11 +45,9 @@ export function findMatchingAfroChannel(
   const target = normalizeChannelName(channelName);
   if (!target || !afroChannels.length) return null;
 
-  // 1. Exact normalized match
   const exact = afroChannels.find((c) => normalizeChannelName(c.name) === target);
   if (exact) return exact;
 
-  // 2. Alias/compact match (e.g. "azam sports 1" vs "azam sport 1", "zbc" vs "zbc tv")
   const compactTarget = target.replace(/\bsports\b/g, 'sport').replace(/\s+/g, '');
   const compactMatch = afroChannels.find((c) => {
     const comp = normalizeChannelName(c.name).replace(/\bsports\b/g, 'sport').replace(/\s+/g, '');
@@ -57,7 +55,6 @@ export function findMatchingAfroChannel(
   });
   if (compactMatch) return compactMatch;
 
-  // 3. Common known aliases
   if (target === 'zbc' || target === 'zbc tv') {
     return afroChannels.find((c) => normalizeChannelName(c.name) === 'zbc tv') || null;
   }
@@ -101,8 +98,13 @@ export function isLegacyAfrozstreamChannel(ch: {
   kid?: string | null;
   key?: string | null;
 }): boolean {
-  const url = String(ch.url || '').toLowerCase();
-  if (url.includes('azamtvltd.co.tz') || url.includes('/tok_') || url.includes('afrozstream')) {
+  const url = String(ch.url || '').trim().toLowerCase();
+  if (
+    url.startsWith('afro://') ||
+    url.includes('azamtvltd.co.tz') ||
+    url.includes('/tok_') ||
+    url.includes('afrozstream')
+  ) {
     return true;
   }
   const type = String(ch.type || '').toUpperCase();
@@ -113,6 +115,25 @@ export function isLegacyAfrozstreamChannel(ch: {
   return false;
 }
 
+export function hasAdminCustomStreamUrl(ch: {
+  url?: string;
+  type?: string;
+  drmClearKey?: string | null;
+  drmKid?: string | null;
+  drmKey?: string | null;
+  kid?: string | null;
+  key?: string | null;
+}): boolean {
+  const url = String(ch.url || '').trim();
+  if (!url) return false;
+  return !isLegacyAfrozstreamChannel(ch);
+}
+
+/**
+ * Merges Firestore channels (controlled by Admin) with live Afrozstream channels.
+ * - Admin controls: is_free (Free vs Paid), active (visibility), custom img_url, custom name, custom stream url, sort_order.
+ * - Afrozstream controls: live channel additions/removals and default poster/category when not overridden by Admin.
+ */
 export function mergeChannelsWithAfrozstream<
   T extends {
     id: string;
@@ -121,6 +142,7 @@ export function mergeChannelsWithAfrozstream<
     type?: string;
     img_url?: string | null;
     is_free?: boolean;
+    active?: boolean;
     category?: string;
     sort_order?: number;
     drmClearKey?: string | null;
@@ -128,35 +150,46 @@ export function mergeChannelsWithAfrozstream<
     drmKey?: string | null;
     kid?: string | null;
     key?: string | null;
+    afro_id?: string;
     afroId?: string;
   }
 >(firestoreChannels: T[], afroChannels: AfrozstreamChannelItem[]): T[] {
   if (!afroChannels.length) {
-    return firestoreChannels;
+    return firestoreChannels.filter((c) => c.active !== false);
   }
 
+  const afroById = new Map(afroChannels.map((c) => [c.id, c]));
   const usedAfroIds = new Set<string>();
   const merged: T[] = [];
 
   for (const fsCh of firestoreChannels) {
-    const matched = findMatchingAfroChannel(fsCh.name, afroChannels);
+    const explicitAfroId = fsCh.afro_id || fsCh.afroId;
+    const matched =
+      (explicitAfroId ? afroById.get(explicitAfroId) : null) ||
+      findMatchingAfroChannel(fsCh.name, afroChannels);
+
     if (matched) {
       usedAfroIds.add(matched.id);
+      if (fsCh.active === false) {
+        // Admin explicitly disabled this channel; do not re-add it as afro_*
+        continue;
+      }
+      const customStream = hasAdminCustomStreamUrl(fsCh);
       merged.push({
         ...fsCh,
-        name: matched.name || fsCh.name,
-        img_url: matched.poster || fsCh.img_url || null,
+        name: fsCh.name || matched.name,
+        img_url: fsCh.img_url || matched.poster || null,
         category: fsCh.category || matched.category || 'General',
-        type: 'DASH',
+        type: customStream ? fsCh.type || 'HLS' : 'DASH',
         afroId: matched.id,
       });
-    } else if (!isLegacyAfrozstreamChannel(fsCh)) {
-      // Keep non-Afrozstream custom channels; legacy Azam/Afro channels removed from Afrozstream are pruned.
+    } else if (!isLegacyAfrozstreamChannel(fsCh) && fsCh.active !== false) {
       merged.push(fsCh);
     }
   }
 
-  let extraOrder = (merged.reduce((max, c) => Math.max(max, c.sort_order || 0), 0) || merged.length) + 1;
+  let extraOrder =
+    (merged.reduce((max, c) => Math.max(max, c.sort_order || 0), 0) || merged.length) + 1;
   for (const afroCh of afroChannels) {
     if (usedAfroIds.has(afroCh.id)) continue;
     merged.push({
@@ -171,6 +204,7 @@ export function mergeChannelsWithAfrozstream<
       category: afroCh.category || 'General',
       sort_order: extraOrder++,
       afroId: afroCh.id,
+      active: true,
     } as T);
   }
 

@@ -1,15 +1,10 @@
 import { mintAfrozstreamChannel } from './_shared.js';
+import { applyCorsHeaders, validateRequestOrigin, verifyLicenseToken } from './_security.js';
 
 export const config = {
   api: {
     bodyParser: false,
   },
-};
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, nv-authorizations',
 };
 
 async function readRawBody(req) {
@@ -36,8 +31,11 @@ function getQueryParam(req, name) {
 }
 
 export default async function handler(req, res) {
-  for (const [k, v] of Object.entries(CORS_HEADERS)) {
-    res.setHeader(k, v);
+  const check = validateRequestOrigin(req, { requireOrigin: true, allowAdmin: false });
+  applyCorsHeaders(res, check.corsOrigin, 'POST, OPTIONS');
+
+  if (!check.ok) {
+    return res.status(403).json({ error: 'Forbidden' });
   }
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') {
@@ -47,6 +45,11 @@ export default async function handler(req, res) {
   const channelId = getQueryParam(req, 'ch');
   if (!channelId || !/^[a-zA-Z0-9_-]{2,64}$/.test(channelId)) {
     return res.status(400).json({ error: 'Invalid channel id' });
+  }
+
+  const token = getQueryParam(req, 't');
+  if (!verifyLicenseToken(channelId, token)) {
+    return res.status(403).json({ error: 'Invalid or expired playback session' });
   }
 
   try {

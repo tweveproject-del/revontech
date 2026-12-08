@@ -517,9 +517,6 @@ const UniversalPlayer = ({
             if (needsToken) {
                 freshToken = await fetchCdnToken();
                 if (cancelled) return;
-                console.log('[UniversalPlayer] AzamTV stream — token obtained:', freshToken ? `${freshToken.substring(0, 30)}...` : 'NONE');
-            } else {
-                console.log('[UniversalPlayer] Non-AzamTV stream — skipping CDN token');
             }
 
             let finalStreamUrl = streamUrl;
@@ -533,7 +530,6 @@ const UniversalPlayer = ({
                 } else {
                     finalStreamUrl = `${targetCdn}/tok_${freshToken}/${streamUrl.replace(/^https?:\/\/[^/]+\//, '')}`;
                 }
-                console.log('[UniversalPlayer] Direct Azam stream URL with embedded token:', finalStreamUrl.substring(0, 100) + '...');
             } else if (!needsToken && (streamUrl.startsWith('http://') || streamUrl.includes('.m3u8'))) {
                 // Route non-Azam HTTP and HLS streams through proxy for HTTPS mixed-content and CORS safety
                 if (typeof window !== 'undefined' && (window.location.protocol === 'https:' || streamUrl.startsWith('http://'))) {
@@ -557,7 +553,6 @@ const UniversalPlayer = ({
             const normalizedLinkType = (linkType || '').toUpperCase();
             const isDirect = normalizedLinkType === 'DIRECT' || finalStreamUrl.includes('.mp4') || finalStreamUrl.includes('.webm');
             const isDash = !isDirect && (normalizedLinkType === 'DASH' || normalizedLinkType === 'MPD' || normalizedLinkType === 'DRM' || streamUrl.includes('.mpd') || streamUrl.includes('/api/afrozstream/'));
-            console.log('[UniversalPlayer] Stream type:', isDirect ? 'DIRECT' : (isDash ? 'DASH' : 'HLS'), '| linkType:', linkType, '| finalStreamUrl:', finalStreamUrl);
 
             try {
                 if (isDirect) {
@@ -623,8 +618,6 @@ const UniversalPlayer = ({
                     shakaRef.current = player;
 
                     const clearKeys = parseDrmKeys(drmConfig.drmClearKey, drmConfig.drmKid, drmConfig.drmKey);
-                    console.log('[UniversalPlayer] DRM Config:', JSON.stringify(drmConfig));
-                    console.log('[UniversalPlayer] Parsed ClearKeys:', JSON.stringify(clearKeys));
 
                     // Configure Widevine DRM if drmUrl provided, else ClearKey if available
                     if (drmConfig.drmUrl) {
@@ -641,16 +634,12 @@ const UniversalPlayer = ({
                                 },
                             },
                         });
-                        console.log('[UniversalPlayer] Widevine DRM configured (SW_SECURE_CRYPTO)');
                     } else if (Object.keys(clearKeys).length > 0) {
                         player.configure({
                             drm: {
                                 clearKeys: clearKeys,
                             },
                         });
-                        console.log('[UniversalPlayer] DRM ClearKey configured');
-                    } else {
-                        console.log('[UniversalPlayer] No DRM keys found, skipping DRM config');
                     }
 
                     // Configure fast startup + stable live buffer (aligned with Tweve Stream)
@@ -754,7 +743,6 @@ const UniversalPlayer = ({
                         }
                     });
 
-                    console.log('[UniversalPlayer] Loading DASH stream via Shaka:', finalStreamUrl);
                     if (finalStreamUrl.includes('.mpd')) {
                         await player.load(finalStreamUrl);
                     } else {

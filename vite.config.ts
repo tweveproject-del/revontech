@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { fetchAfrozstreamChannels, mintAfrozstreamChannel } from "./api/afrozstream/_shared.js";
+import { signLicenseToken, verifyLicenseToken } from "./api/afrozstream/_security.js";
 
 const FAWA_BASE_URL = "http://www.fawanews.sc/";
 const FAWA_USER_AGENT =
@@ -591,39 +592,61 @@ function afrozstreamDevPlugin(apiKey: string) {
             res.end(JSON.stringify({ ok: true, base: data.base, channels: data.channels }));
             return;
           }
+          if (parsed.pathname === "/api/afrozstream/stream") {
+            if (req.method !== "POST") {
+              res.statusCode = 405;
+              res.end(JSON.stringify({ error: "Method not allowed" }));
+              return;
+            }
+            const chunks: Buffer[] = [];
+            for await (const c of req) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+            let body: any = {};
+            try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch {}
+            const ch = String(body?.ch || parsed.searchParams.get("ch") || "").trim();
+            if (!ch) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: "Missing channel id" }));
+              return;
+            }
+            const minted = await mintAfrozstreamChannel(ch);
+            if (!minted) {
+              res.statusCode = 502;
+              res.end(JSON.stringify({ error: "Afrozstream unavailable" }));
+              return;
+            }
+            const licToken = signLicenseToken(ch, 180);
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.setHeader("Cache-Control", "no-store");
+            res.end(JSON.stringify({
+              ok: true,
+              mpdUrl: minted.mpdUrl,
+              drmUrl: `/api/afrozstream/license?ch=${encodeURIComponent(ch)}&t=${encodeURIComponent(licToken)}`,
+            }));
+            return;
+          }
           const ch = (parsed.searchParams.get("ch") || "").trim();
           if (!ch) {
             res.statusCode = 400;
             res.end(JSON.stringify({ error: "Missing channel id" }));
             return;
           }
-          const minted = await mintAfrozstreamChannel(ch);
-          if (!minted) {
-            res.statusCode = 502;
-            res.end(JSON.stringify({ error: "Afrozstream unavailable" }));
-            return;
-          }
-          if (parsed.pathname === "/api/afrozstream/stream") {
-            res.setHeader("Cache-Control", "no-store");
-            if (parsed.searchParams.get("format") === "json") {
-              res.statusCode = 200;
-              res.setHeader("Content-Type", "application/json; charset=utf-8");
-              res.end(JSON.stringify({
-                ok: true,
-                mpdUrl: minted.mpdUrl,
-                drmUrl: `/api/afrozstream/license?ch=${encodeURIComponent(ch)}`,
-              }));
-              return;
-            }
-            res.statusCode = 302;
-            res.setHeader("Location", minted.mpdUrl);
-            res.end();
-            return;
-          }
           if (parsed.pathname === "/api/afrozstream/license") {
             if (req.method === "OPTIONS") {
               res.statusCode = 204;
               res.end();
+              return;
+            }
+            const tParam = (parsed.searchParams.get("t") || "").trim();
+            if (!verifyLicenseToken(ch, tParam)) {
+              res.statusCode = 403;
+              res.end(JSON.stringify({ error: "Invalid or expired playback session" }));
+              return;
+            }
+            const minted = await mintAfrozstreamChannel(ch);
+            if (!minted) {
+              res.statusCode = 502;
+              res.end(JSON.stringify({ error: "Afrozstream unavailable" }));
               return;
             }
             const chunks: Buffer[] = [];

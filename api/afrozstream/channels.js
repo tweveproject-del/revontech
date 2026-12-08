@@ -1,9 +1,14 @@
 import { fetchAfrozstreamChannels } from './_shared.js';
+import { applyCorsHeaders, validateRequestOrigin } from './_security.js';
 
 export default async function handler(req, res) {
+  const check = validateRequestOrigin(req, { requireOrigin: false, allowAdmin: true });
+  applyCorsHeaders(res, check.corsOrigin, 'GET, OPTIONS');
+
+  if (!check.ok) {
+    return res.status(403).json({ ok: false, error: 'Forbidden', channels: [] });
+  }
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     return res.status(204).end();
   }
   if (req.method !== 'GET') {
@@ -19,7 +24,6 @@ export default async function handler(req, res) {
     }
     const data = await fetchAfrozstreamChannels(force);
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Access-Control-Allow-Origin', '*');
     return res.status(200).json({ ok: true, base: data.base, channels: data.channels });
   } catch (err) {
     return res.status(500).json({

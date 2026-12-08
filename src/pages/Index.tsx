@@ -62,9 +62,7 @@ export default function Index() {
 
       querySnapshot.forEach((doc) => {
         const data = doc.data();
-        if (data.active !== false) {
-          fetched.push({ id: doc.id, ...data } as Channel);
-        }
+        fetched.push({ id: doc.id, ...data } as Channel);
       });
 
       fetched.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));

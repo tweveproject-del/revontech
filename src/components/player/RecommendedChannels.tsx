@@ -40,7 +40,6 @@ export default function RecommendedChannels({
         const fsAll: Channel[] = [];
         snap.forEach((d) => {
           const data = d.data() as Channel;
-          if (data.active === false) return;
           fsAll.push({ id: d.id, ...data });
         });
 

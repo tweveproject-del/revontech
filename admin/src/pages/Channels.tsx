@@ -28,6 +28,20 @@ interface Channel {
   sort_order: number;
   active: boolean;
   show_reactions?: boolean;
+  afro_id?: string;
+}
+
+const REVONTECH_API_BASE = (
+  import.meta.env.VITE_REVONTECH_API_URL || 'https://revontech.vercel.app'
+).replace(/\/+$/, '');
+
+function normAfroName(name?: string | null): string {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\bhd\b/g, '')
+    .replace(/\bsports\b/g, 'sport')
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
 }
 
 function cleanChannelUrl(rawUrl: string): string {
@@ -74,6 +88,95 @@ export default function AdminChannels() {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [syncingEpg, setSyncingEpg] = useState(false);
+  const [syncingAfro, setSyncingAfro] = useState(false);
+
+  const handleSyncAfrozstream = async () => {
+    setSyncingAfro(true);
+    try {
+      const res = await fetch(`${REVONTECH_API_BASE}/api/afrozstream/channels?refresh=1`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const afroList: Array<{ id: string; name: string; category?: string; poster?: string }> =
+        Array.isArray(data?.channels) ? data.channels : [];
+      if (afroList.length === 0) {
+        alert('Hakuna channel zilizorudishwa kutoka Afrozstream.');
+        return;
+      }
+
+      const snap = await getDocs(query(collection(db, 'channels')));
+      const existing = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+      const matchedAfroIds = new Set<string>();
+      const afroById = new Map(afroList.map((c) => [c.id, c]));
+
+      const batch = writeBatch(db);
+      let added = 0;
+      let updated = 0;
+      let removed = 0;
+
+      for (const fsCh of existing) {
+        const match =
+          (fsCh.afro_id ? afroById.get(fsCh.afro_id) : undefined) ||
+          afroList.find((a) => normAfroName(a.name) === normAfroName(fsCh.name));
+
+        if (match) {
+          matchedAfroIds.add(match.id);
+          const patch: Record<string, any> = {};
+          if (fsCh.afro_id !== match.id) patch.afro_id = match.id;
+          if (!fsCh.img_url && match.poster) patch.img_url = match.poster;
+          if (!fsCh.url) patch.url = `afro://${match.id}`;
+          if (Object.keys(patch).length > 0) {
+            patch.updated_at = serverTimestamp();
+            batch.update(doc(db, 'channels', fsCh.id), patch);
+            updated++;
+          }
+        } else if (String(fsCh.url || '').startsWith('afro://')) {
+          batch.delete(doc(db, 'channels', fsCh.id));
+          removed++;
+        }
+      }
+
+      let nextOrder = existing.reduce((m, c) => Math.max(m, Number(c.sort_order) || 0), 0) + 1;
+      const defaultFree = new Set(['zbctv', 'zbc', 'zbc2', 'bbcnews', 'africanews', 'cgtn']);
+
+      for (const afroCh of afroList) {
+        if (matchedAfroIds.has(afroCh.id)) continue;
+        const ref = doc(collection(db, 'channels'));
+        batch.set(ref, {
+          name: afroCh.name,
+          url: `afro://${afroCh.id}`,
+          afro_id: afroCh.id,
+          img_url: afroCh.poster || '',
+          category: afroCh.category || 'General',
+          type: 'dash',
+          kid: '',
+          key: '',
+          is_free: defaultFree.has(normAfroName(afroCh.name)),
+          sort_order: nextOrder++,
+          active: true,
+          show_reactions: true,
+          created_at: serverTimestamp(),
+          updated_at: serverTimestamp(),
+        });
+        added++;
+      }
+
+      if (added + updated + removed > 0) {
+        await batch.commit();
+        await fetchChannels();
+      }
+      alert(
+        `Sync ya Afrozstream imekamilika! Vituo vipya: ${added}, Vilivyosasishwa: ${updated}, Vilivyoondolewa: ${removed}`
+      );
+    } catch (e: any) {
+      alert('Imeshindwa ku-sync Afrozstream: ' + (e?.message || 'Unknown error'));
+    } finally {
+      setSyncingAfro(false);
+    }
+  };
 
   const handleSyncEpg = async () => {
     setSyncingEpg(true);
@@ -255,6 +358,26 @@ export default function AdminChannels() {
       );
     } catch (error) {
       console.error('Error toggling channel active:', error);
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  // Quick Toggle Free / VIP (Paid)
+  const toggleChannelFree = async (ch: Channel, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setTogglingId(ch.id);
+    const newFree = !ch.is_free;
+    try {
+      await updateDoc(doc(db, 'channels', ch.id), {
+        is_free: newFree,
+        updated_at: serverTimestamp(),
+      });
+      setChannels((prev) =>
+        prev.map((c) => (c.id === ch.id ? { ...c, is_free: newFree } : c))
+      );
+    } catch (error) {
+      console.error('Error toggling channel free/paid:', error);
     } finally {
       setTogglingId(null);
     }
@@ -451,6 +574,15 @@ export default function AdminChannels() {
           >
             <ArrowUpDown className="w-3.5 h-3.5 mr-1.5" />
             {reorderMode ? 'Funga Upangaji' : 'Panga Vituo'}
+          </Button>
+          <Button
+            onClick={handleSyncAfrozstream}
+            disabled={syncingAfro}
+            variant="outline"
+            className="text-xs border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10 h-9 px-3"
+          >
+            <Zap className={`w-3.5 h-3.5 mr-1.5 ${syncingAfro ? 'animate-spin' : ''}`} />
+            {syncingAfro ? 'Inasawazisha...' : 'Sync Afrozstream'}
           </Button>
           <Button
             onClick={handleSyncEpg}
@@ -688,6 +820,30 @@ export default function AdminChannels() {
 
                 {/* Right: Quick Toggles & Edit/Delete Actions */}
                 <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-border/40">
+                  {/* Quick Free / Paid Toggle */}
+                  <button
+                    onClick={(e) => toggleChannelFree(ch, e)}
+                    disabled={togglingId === ch.id}
+                    title={ch.is_free ? "Kituo ni BURE. Bofya kuweka MALIPO (VIP)." : "Kituo ni cha MALIPO (VIP). Bofya kuweka BURE."}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      ch.is_free
+                        ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-yellow-500/20 hover:text-yellow-400'
+                        : 'bg-yellow-500/15 border border-yellow-500/30 text-yellow-400 hover:bg-emerald-500/20 hover:text-emerald-400'
+                    }`}
+                  >
+                    {ch.is_free ? (
+                      <>
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>BURE</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>VIP</span>
+                      </>
+                    )}
+                  </button>
+
                   {/* Quick Active / Inactive Toggle */}
                   <button
                     onClick={(e) => toggleChannelActive(ch, e)}
