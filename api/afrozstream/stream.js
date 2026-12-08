@@ -1,5 +1,17 @@
 import { mintAfrozstreamChannel } from './_shared.js';
 
+function getQueryParam(req, name) {
+  if (req.query && req.query[name] !== undefined) {
+    return String(req.query[name]).trim();
+  }
+  try {
+    const parsed = new URL(req.url || '/', 'http://localhost');
+    return String(parsed.searchParams.get(name) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -10,7 +22,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const channelId = String(req.query?.ch || '').trim();
+  const channelId = getQueryParam(req, 'ch');
   if (!channelId || !/^[a-zA-Z0-9_-]{2,64}$/.test(channelId)) {
     return res.status(400).json({ error: 'Invalid channel id' });
   }
@@ -22,7 +34,7 @@ export default async function handler(req, res) {
     }
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    if (req.query?.format === 'json') {
+    if (getQueryParam(req, 'format') === 'json') {
       return res.status(200).json({
         ok: true,
         mpdUrl: minted.mpdUrl,

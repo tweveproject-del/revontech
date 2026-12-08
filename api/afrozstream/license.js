@@ -13,11 +13,26 @@ const CORS_HEADERS = {
 };
 
 async function readRawBody(req) {
+  if (Buffer.isBuffer(req.body)) return req.body;
+  if (req.body instanceof Uint8Array) return Buffer.from(req.body);
+  if (typeof req.body === 'string') return Buffer.from(req.body, 'binary');
   const chunks = [];
   for await (const chunk of req) {
     chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
   }
   return Buffer.concat(chunks);
+}
+
+function getQueryParam(req, name) {
+  if (req.query && req.query[name] !== undefined) {
+    return String(req.query[name]).trim();
+  }
+  try {
+    const parsed = new URL(req.url || '/', 'http://localhost');
+    return String(parsed.searchParams.get(name) || '').trim();
+  } catch {
+    return '';
+  }
 }
 
 export default async function handler(req, res) {
@@ -29,7 +44,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const channelId = String(req.query?.ch || '').trim();
+  const channelId = getQueryParam(req, 'ch');
   if (!channelId || !/^[a-zA-Z0-9_-]{2,64}$/.test(channelId)) {
     return res.status(400).json({ error: 'Invalid channel id' });
   }
@@ -41,6 +56,9 @@ export default async function handler(req, res) {
     }
 
     const challenge = await readRawBody(req);
+    if (!challenge || challenge.length === 0) {
+      return res.status(400).json({ error: 'Empty Widevine license challenge' });
+    }
     const upstream = await fetch(minted.widevineLicenseServer, {
       method: 'POST',
       headers: {
@@ -54,7 +72,8 @@ export default async function handler(req, res) {
     const licenseBuf = Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/octet-stream');
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(upstream.status).send(licenseBuf);
+    res.statusCode = upstream.status;
+    return res.end(licenseBuf);
   } catch {
     return res.status(500).json({ error: 'Widevine license proxy error' });
   }

@@ -6,19 +6,7 @@
       "framework": "vite",
       "rewrites": [
         {
-          "source": "/api/afrozstream/channels",
-          "destination": "/api/afrozstream/channels.js"
-        },
-        {
-          "source": "/api/afrozstream/stream",
-          "destination": "/api/afrozstream/stream.js"
-        },
-        {
-          "source": "/api/afrozstream/license",
-          "destination": "/api/afrozstream/license.js"
-        },
-        {
-          "source": "/(.*)",
+          "source": "/((?!api/).*)",
           "destination": "/index.html"
         }
       ]

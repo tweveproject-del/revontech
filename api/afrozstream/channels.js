@@ -11,7 +11,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const force = req.query?.refresh === '1';
+    let force = req.query?.refresh === '1';
+    if (!force) {
+      try {
+        force = new URL(req.url || '/', 'http://localhost').searchParams.get('refresh') === '1';
+      } catch {}
+    }
     const data = await fetchAfrozstreamChannels(force);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Access-Control-Allow-Origin', '*');
