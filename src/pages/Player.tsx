@@ -131,7 +131,11 @@ export default function Player() {
             category: afroMatch?.category || 'General',
           };
         } else if (channelSnap && channelSnap.exists()) {
-          const fsData = { id: channelSnap.id, ...channelSnap.data() } as Channel & { afro_id?: string };
+          const fsData = { id: channelSnap.id, ...channelSnap.data() } as Channel & {
+            afro_id?: string;
+            custom_stream?: boolean;
+            custom_img?: boolean;
+          };
           if (!hasAdminCustomStreamUrl(fsData)) {
             const explicitAfroId = fsData.afro_id;
             const afroMatch =
@@ -139,8 +143,11 @@ export default function Player() {
               findMatchingAfroChannel(fsData.name, afroChannels);
             if (afroMatch) {
               resolvedAfroId = afroMatch.id;
-              fsData.img_url = fsData.img_url || afroMatch.poster || null;
-              fsData.name = fsData.name || afroMatch.name;
+              fsData.img_url =
+                fsData.custom_img && fsData.img_url
+                  ? fsData.img_url
+                  : afroMatch.poster || fsData.img_url || null;
+              fsData.name = afroMatch.name || fsData.name;
             } else {
               resolvedAfroId = explicitAfroId || matchAfrozstreamChannelId(fsData.name);
             }

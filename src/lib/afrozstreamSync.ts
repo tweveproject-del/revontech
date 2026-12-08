@@ -55,8 +55,15 @@ export function findMatchingAfroChannel(
   });
   if (compactMatch) return compactMatch;
 
+  if (target === 'kix' || target === 'kix movies') {
+    return afroChannels.find((c) => normalizeChannelName(c.name).includes('kix')) || null;
+  }
   if (target === 'zbc' || target === 'zbc tv') {
-    return afroChannels.find((c) => normalizeChannelName(c.name) === 'zbc tv') || null;
+    return (
+      afroChannels.find((c) => normalizeChannelName(c.name) === target) ||
+      afroChannels.find((c) => normalizeChannelName(c.name) === 'zbc tv') ||
+      null
+    );
   }
   if (target === 'natgeo wild' || target === 'national geographic wild') {
     return (
@@ -102,6 +109,7 @@ export function isLegacyAfrozstreamChannel(ch: {
   if (
     url.startsWith('afro://') ||
     url.includes('azamtvltd.co.tz') ||
+    url.includes('rsc.cdn77.org') ||
     url.includes('/tok_') ||
     url.includes('afrozstream')
   ) {
@@ -115,24 +123,22 @@ export function isLegacyAfrozstreamChannel(ch: {
   return false;
 }
 
+/**
+ * Only treat a Firestore channel's URL as an Admin override when Admin explicitly
+ * set `custom_stream: true` on the channel doc. Otherwise, any channel that matches
+ * Afrozstream ALWAYS uses the live Afrozstream stream & metadata.
+ */
 export function hasAdminCustomStreamUrl(ch: {
   url?: string;
-  type?: string;
-  drmClearKey?: string | null;
-  drmKid?: string | null;
-  drmKey?: string | null;
-  kid?: string | null;
-  key?: string | null;
+  custom_stream?: boolean;
 }): boolean {
-  const url = String(ch.url || '').trim();
-  if (!url) return false;
-  return !isLegacyAfrozstreamChannel(ch);
+  return ch.custom_stream === true && Boolean(String(ch.url || '').trim());
 }
 
 /**
  * Merges Firestore channels (controlled by Admin) with live Afrozstream channels.
- * - Admin controls: is_free (Free vs Paid), active (visibility), custom img_url, custom name, custom stream url, sort_order.
- * - Afrozstream controls: live channel additions/removals and default poster/category when not overridden by Admin.
+ * - Admin controls: is_free (Free vs VIP), active (visibility), sort_order, and optional custom_stream / custom_img.
+ * - Afrozstream controls: live stream, poster/icon, name, category, and channel additions/removals.
  */
 export function mergeChannelsWithAfrozstream<
   T extends {
@@ -152,6 +158,8 @@ export function mergeChannelsWithAfrozstream<
     key?: string | null;
     afro_id?: string;
     afroId?: string;
+    custom_stream?: boolean;
+    custom_img?: boolean;
   }
 >(firestoreChannels: T[], afroChannels: AfrozstreamChannelItem[]): T[] {
   if (!afroChannels.length) {
@@ -171,14 +179,13 @@ export function mergeChannelsWithAfrozstream<
     if (matched) {
       usedAfroIds.add(matched.id);
       if (fsCh.active === false) {
-        // Admin explicitly disabled this channel; do not re-add it as afro_*
         continue;
       }
       const customStream = hasAdminCustomStreamUrl(fsCh);
       merged.push({
         ...fsCh,
-        name: fsCh.name || matched.name,
-        img_url: fsCh.img_url || matched.poster || null,
+        name: matched.name || fsCh.name,
+        img_url: fsCh.custom_img && fsCh.img_url ? fsCh.img_url : matched.poster || fsCh.img_url || null,
         category: fsCh.category || matched.category || 'General',
         type: customStream ? fsCh.type || 'HLS' : 'DASH',
         afroId: matched.id,

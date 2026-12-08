@@ -36,12 +36,14 @@ const REVONTECH_API_BASE = (
 ).replace(/\/+$/, '');
 
 function normAfroName(name?: string | null): string {
-  return String(name || '')
+  const n = String(name || '')
     .toLowerCase()
     .replace(/\bhd\b/g, '')
     .replace(/\bsports\b/g, 'sport')
     .replace(/[^a-z0-9]+/g, '')
     .trim();
+  if (n === 'kix') return 'kixmovies';
+  return n;
 }
 
 function cleanChannelUrl(rawUrl: string): string {
@@ -90,8 +92,8 @@ export default function AdminChannels() {
   const [syncingEpg, setSyncingEpg] = useState(false);
   const [syncingAfro, setSyncingAfro] = useState(false);
 
-  const handleSyncAfrozstream = async () => {
-    setSyncingAfro(true);
+  const syncAfrozstreamInternal = async (silent = false) => {
+    if (!silent) setSyncingAfro(true);
     try {
       const res = await fetch(`${REVONTECH_API_BASE}/api/afrozstream/channels?refresh=1`, {
         cache: 'no-store',
@@ -103,7 +105,7 @@ export default function AdminChannels() {
       const afroList: Array<{ id: string; name: string; category?: string; poster?: string }> =
         Array.isArray(data?.channels) ? data.channels : [];
       if (afroList.length === 0) {
-        alert('Hakuna channel zilizorudishwa kutoka Afrozstream.');
+        if (!silent) alert('Hakuna channel zilizorudishwa kutoka Afrozstream.');
         return;
       }
 
@@ -126,8 +128,15 @@ export default function AdminChannels() {
           matchedAfroIds.add(match.id);
           const patch: Record<string, any> = {};
           if (fsCh.afro_id !== match.id) patch.afro_id = match.id;
-          if (!fsCh.img_url && match.poster) patch.img_url = match.poster;
-          if (!fsCh.url) patch.url = `afro://${match.id}`;
+          if (!fsCh.custom_img && match.poster && fsCh.img_url !== match.poster) {
+            patch.img_url = match.poster;
+          }
+          if (!fsCh.custom_stream) {
+            const targetUrl = `afro://${match.id}`;
+            if (fsCh.url !== targetUrl) patch.url = targetUrl;
+            if (String(fsCh.type || '').toLowerCase() !== 'dash') patch.type = 'dash';
+          }
+          if (match.name && fsCh.name !== match.name) patch.name = match.name;
           if (Object.keys(patch).length > 0) {
             patch.updated_at = serverTimestamp();
             batch.update(doc(db, 'channels', fsCh.id), patch);
@@ -168,15 +177,21 @@ export default function AdminChannels() {
         await batch.commit();
         await fetchChannels();
       }
-      alert(
-        `Sync ya Afrozstream imekamilika! Vituo vipya: ${added}, Vilivyosasishwa: ${updated}, Vilivyoondolewa: ${removed}`
-      );
+      if (!silent) {
+        alert(
+          `Sync ya Afrozstream imekamilika! Vituo vipya: ${added}, Vilivyosasishwa: ${updated}, Vilivyoondolewa: ${removed}`
+        );
+      }
     } catch (e: any) {
-      alert('Imeshindwa ku-sync Afrozstream: ' + (e?.message || 'Unknown error'));
+      if (!silent) {
+        alert('Imeshindwa ku-sync Afrozstream: ' + (e?.message || 'Unknown error'));
+      }
     } finally {
-      setSyncingAfro(false);
+      if (!silent) setSyncingAfro(false);
     }
   };
+
+  const handleSyncAfrozstream = () => syncAfrozstreamInternal(false);
 
   const handleSyncEpg = async () => {
     setSyncingEpg(true);
@@ -195,7 +210,10 @@ export default function AdminChannels() {
     }
   };
 
-  useEffect(() => { fetchChannels(); }, []);
+  useEffect(() => {
+    fetchChannels();
+    syncAfrozstreamInternal(true);
+  }, []);
 
   const fetchChannels = async () => {
     try {
@@ -285,9 +303,12 @@ export default function AdminChannels() {
   const handleSave = async () => {
     setLoading(true);
     const sanitizedUrl = cleanChannelUrl(form.url);
+    const isCustomUrl = Boolean(sanitizedUrl && !sanitizedUrl.startsWith('afro://'));
     const payload = {
       ...form,
       url: sanitizedUrl,
+      custom_stream: isCustomUrl,
+      custom_img: Boolean(editing && form.img_url && form.img_url !== editing.img_url),
       active: form.active !== false,
       show_reactions: form.show_reactions !== false,
       updated_at: serverTimestamp()
