@@ -8,6 +8,7 @@ import HeroSlider from '@/components/HeroSlider';
 import CategoryChips from '@/components/CategoryChips';
 import ChannelCard, { ChannelCardData } from '@/components/ChannelCard';
 import { useTranslation } from '@/lib/i18n';
+import { fetchLiveAfrozstreamChannels, mergeChannelsWithAfrozstream } from '@/lib/afrozstreamSync';
 
 interface Channel extends ChannelCardData {
   is_free: boolean;
@@ -53,7 +54,10 @@ export default function Index() {
     setLoading(true);
     try {
       const q = query(collection(db, 'channels'));
-      const querySnapshot = await getDocs(q);
+      const [querySnapshot, afroChannels] = await Promise.all([
+        getDocs(q),
+        fetchLiveAfrozstreamChannels(),
+      ]);
       const fetched: Channel[] = [];
 
       querySnapshot.forEach((doc) => {
@@ -64,9 +68,10 @@ export default function Index() {
       });
 
       fetched.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      const synced = mergeChannelsWithAfrozstream(fetched, afroChannels);
 
-      setChannels(fetched);
-      const cats = ['All', ...new Set(fetched.map((ch) => ch.category || 'General'))];
+      setChannels(synced);
+      const cats = ['All', ...new Set(synced.map((ch) => ch.category || 'General'))];
       setCategories(cats);
     } catch (error) {
       console.error('Error fetching channels:', error);

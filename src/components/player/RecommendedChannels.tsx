@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, getDocs, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import ChannelCard, { ChannelCardData } from '@/components/ChannelCard';
+import { fetchLiveAfrozstreamChannels, mergeChannelsWithAfrozstream } from '@/lib/afrozstreamSync';
 
 interface Channel extends ChannelCardData {
   category?: string;
@@ -32,21 +33,27 @@ export default function RecommendedChannels({
     let cancelled = false;
     (async () => {
       try {
-        const snap = await getDocs(query(collection(db, 'channels')));
-        const all: Channel[] = [];
+        const [snap, afroChannels] = await Promise.all([
+          getDocs(query(collection(db, 'channels'))),
+          fetchLiveAfrozstreamChannels(),
+        ]);
+        const fsAll: Channel[] = [];
         snap.forEach((d) => {
           const data = d.data() as Channel;
-          if (d.id === currentId) return;
           if (data.active === false) return;
-          all.push({ id: d.id, ...data });
+          fsAll.push({ id: d.id, ...data });
         });
 
         // Sort by sort_order asc, then by name
-        all.sort((a, b) => {
+        fsAll.sort((a, b) => {
           const so = (a.sort_order || 0) - (b.sort_order || 0);
           if (so !== 0) return so;
           return (a.name || '').localeCompare(b.name || '');
         });
+
+        const all = mergeChannelsWithAfrozstream(fsAll, afroChannels).filter(
+          (c) => c.id !== currentId
+        );
 
         // Prefer same-category first, then fill remaining with any others
         const sameCat = category

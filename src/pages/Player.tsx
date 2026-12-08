@@ -15,6 +15,11 @@ import RecommendedChannels from '@/components/player/RecommendedChannels';
 import LiveReactions from '@/components/player/LiveReactions';
 import UniversalPlayer from '@/components/player/UniversalPlayer';
 import { getCdnToken, matchAfrozstreamChannelId } from '@/lib/tokenService';
+import {
+  fetchLiveAfrozstreamChannels,
+  findMatchingAfroChannel,
+  isDefaultFreeAfroChannel,
+} from '@/lib/afrozstreamSync';
 
 interface Channel {
   id: string;
@@ -47,6 +52,8 @@ export default function Player() {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const [channel, setChannel] = useState<Channel | null>(null);
+  const [afroStream, setAfroStream] = useState<{ mpdUrl: string; drmUrl: string; afroId: string } | null>(null);
+  const [streamError, setStreamError] = useState<string | null>(null);
   const [token, setToken] = useState('');
   const [isPremium, setIsPremium] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -75,27 +82,95 @@ export default function Player() {
 
   // Load channel & plans on id change
   useEffect(() => {
+    let cancelled = false;
+    setChannel(null);
+    setAfroStream(null);
+    setStreamError(null);
+
     const fetchChannelAndToken = async () => {
       try {
-        const [tokenResult, channelSnap] = await Promise.all([
+        const channelId = id || '';
+        const isAfroVirtual = channelId.startsWith('afro_');
+
+        const [tokenResult, channelSnap, afroChannels] = await Promise.all([
           getCdnToken().catch((e) => {
             console.warn("getCdnToken error:", e);
             return { token: '', cdnHost: '' };
           }),
-          getDoc(doc(db, 'channels', id!)).catch((e) => {
-            console.error("Channel getDoc error:", e);
-            return null;
-          })
+          isAfroVirtual
+            ? Promise.resolve(null)
+            : getDoc(doc(db, 'channels', channelId)).catch((e) => {
+                console.error("Channel getDoc error:", e);
+                return null;
+              }),
+          fetchLiveAfrozstreamChannels(),
         ]);
+
+        if (cancelled) return;
 
         if (tokenResult?.token) {
           setToken(tokenResult.token.trim());
         }
 
-        if (channelSnap && channelSnap.exists()) {
-          setChannel({ id: channelSnap.id, ...channelSnap.data() } as Channel);
+        let resolvedChannel: Channel | null = null;
+        let resolvedAfroId: string | null = null;
+
+        if (isAfroVirtual) {
+          resolvedAfroId = channelId.slice('afro_'.length);
+          const afroMatch = afroChannels.find((c) => c.id === resolvedAfroId);
+          resolvedChannel = {
+            id: channelId,
+            name: afroMatch?.name || resolvedAfroId,
+            type: 'DASH',
+            url: '',
+            kid: null,
+            key: null,
+            img_url: afroMatch?.poster || null,
+            is_free: isDefaultFreeAfroChannel({ id: resolvedAfroId, name: afroMatch?.name }),
+            category: afroMatch?.category || 'General',
+          };
+        } else if (channelSnap && channelSnap.exists()) {
+          const fsData = { id: channelSnap.id, ...channelSnap.data() } as Channel;
+          const afroMatch = findMatchingAfroChannel(fsData.name, afroChannels);
+          if (afroMatch) {
+            resolvedAfroId = afroMatch.id;
+            fsData.img_url = afroMatch.poster || fsData.img_url;
+            fsData.name = afroMatch.name || fsData.name;
+          } else {
+            resolvedAfroId = matchAfrozstreamChannelId(fsData.name);
+          }
+          resolvedChannel = fsData;
         } else {
           console.error("Channel not found!");
+        }
+
+        if (resolvedChannel && !cancelled) {
+          setChannel(resolvedChannel);
+        }
+
+        if (resolvedAfroId && !cancelled) {
+          try {
+            const res = await fetch(
+              `/api/afrozstream/stream?ch=${encodeURIComponent(resolvedAfroId)}&format=json`,
+              { cache: 'no-store' }
+            );
+            const data = await res.json().catch(() => null);
+            if (!cancelled) {
+              if (res.ok && data?.mpdUrl) {
+                setAfroStream({
+                  mpdUrl: data.mpdUrl,
+                  drmUrl: data.drmUrl || `/api/afrozstream/license?ch=${encodeURIComponent(resolvedAfroId)}`,
+                  afroId: resolvedAfroId,
+                });
+              } else if (isAfroVirtual || !resolvedChannel?.url) {
+                setStreamError(data?.error || 'Channel stream is temporarily unavailable.');
+              }
+            }
+          } catch {
+            if (!cancelled && (isAfroVirtual || !resolvedChannel?.url)) {
+              setStreamError('Failed to connect to Afrozstream.');
+            }
+          }
         }
       } catch (err) {
         console.error("Critical error in fetchChannelAndToken:", err);
@@ -120,6 +195,7 @@ export default function Player() {
       }
     };
     fetchPlans();
+    return () => { cancelled = true; };
   }, [id]);
 
   // Live-subscribe to tokens/global
@@ -182,13 +258,31 @@ export default function Player() {
           </div>
 
           {channel ? (() => {
-            const afroId = matchAfrozstreamChannelId(channel.name);
-            const resolvedUrl = afroId
-              ? `/api/afrozstream/stream?ch=${encodeURIComponent(afroId)}`
-              : channel.url;
-            const resolvedType = afroId ? 'DASH' : channel.type;
-            const resolvedDrm = afroId
-              ? { drmUrl: `/api/afrozstream/license?ch=${encodeURIComponent(afroId)}` }
+            if (streamError) {
+              return (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-black text-white p-6 text-center gap-3">
+                  <p className="text-sm font-semibold text-red-400">{streamError}</p>
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold"
+                  >
+                    Jaribu Tena
+                  </button>
+                </div>
+              );
+            }
+            const awaitingAfro = !channel.url && !afroStream;
+            if (awaitingAfro) {
+              return (
+                <div className="w-full h-full flex items-center justify-center bg-black">
+                  <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                </div>
+              );
+            }
+            const resolvedUrl = afroStream ? afroStream.mpdUrl : channel.url;
+            const resolvedType = afroStream ? 'DASH' : channel.type;
+            const resolvedDrm = afroStream
+              ? { drmUrl: afroStream.drmUrl }
               : {
                   drmClearKey: channel.drmClearKey,
                   drmKid: channel.drmKid || channel.kid,
@@ -196,7 +290,7 @@ export default function Player() {
                 };
             return (
               <UniversalPlayer
-                key={`live-${channel.id}-${afroId || token}`}
+                key={`live-${channel.id}-${afroStream?.afroId || token}`}
                 streamUrl={resolvedUrl}
                 linkType={resolvedType}
                 drmConfig={resolvedDrm}

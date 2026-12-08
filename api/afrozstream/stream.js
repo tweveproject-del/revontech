@@ -22,6 +22,13 @@ export default async function handler(req, res) {
     }
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.query?.format === 'json') {
+      return res.status(200).json({
+        ok: true,
+        mpdUrl: minted.mpdUrl,
+        drmUrl: `/api/afrozstream/license?ch=${encodeURIComponent(channelId)}`,
+      });
+    }
     return res.redirect(302, minted.mpdUrl);
   } catch {
     return res.status(500).json({ error: 'Stream proxy error' });

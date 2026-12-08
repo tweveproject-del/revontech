@@ -697,7 +697,6 @@ const UniversalPlayer = ({
                         if (detail?.code === 6001) {
                             const msg = 'Widevine DRM is not supported in this browser. Open in Google Chrome or Microsoft Edge.';
                             setInternalError(msg);
-                            setIsBuffering(false);
                             setLoading(false);
                             if (onLoading) onLoading(false);
                             if (onError) onError(msg);
@@ -734,7 +733,7 @@ const UniversalPlayer = ({
 
 
                     console.log('[UniversalPlayer] Loading DASH stream via Shaka:', finalStreamUrl);
-                    await player.load(finalStreamUrl);
+                    await player.load(finalStreamUrl, undefined, 'application/dash+xml');
                     await playMediaWithFallback(video);
                     clearLoadingTimeout();
                     setLoading(false);

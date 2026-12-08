@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
-import { mintAfrozstreamChannel } from "./api/afrozstream/_shared.js";
+import { fetchAfrozstreamChannels, mintAfrozstreamChannel } from "./api/afrozstream/_shared.js";
 
 const FAWA_BASE_URL = "http://www.fawanews.sc/";
 const FAWA_USER_AGENT =
@@ -582,6 +582,15 @@ function afrozstreamDevPlugin(apiKey: string) {
         if (!reqUrl.startsWith("/api/afrozstream/")) return next();
         try {
           const parsed = new URL(reqUrl, "http://localhost");
+          if (parsed.pathname === "/api/afrozstream/channels") {
+            const force = parsed.searchParams.get("refresh") === "1";
+            const data = await fetchAfrozstreamChannels(force);
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.setHeader("Cache-Control", "no-store");
+            res.end(JSON.stringify({ ok: true, base: data.base, channels: data.channels }));
+            return;
+          }
           const ch = (parsed.searchParams.get("ch") || "").trim();
           if (!ch) {
             res.statusCode = 400;
@@ -595,9 +604,19 @@ function afrozstreamDevPlugin(apiKey: string) {
             return;
           }
           if (parsed.pathname === "/api/afrozstream/stream") {
+            res.setHeader("Cache-Control", "no-store");
+            if (parsed.searchParams.get("format") === "json") {
+              res.statusCode = 200;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify({
+                ok: true,
+                mpdUrl: minted.mpdUrl,
+                drmUrl: `/api/afrozstream/license?ch=${encodeURIComponent(ch)}`,
+              }));
+              return;
+            }
             res.statusCode = 302;
             res.setHeader("Location", minted.mpdUrl);
-            res.setHeader("Cache-Control", "no-store");
             res.end();
             return;
           }
