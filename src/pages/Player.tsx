@@ -53,6 +53,7 @@ export default function Player() {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const [channel, setChannel] = useState<Channel | null>(null);
+  const [resolvedAfroIdState, setResolvedAfroIdState] = useState<string | null>(null);
   const [afroStream, setAfroStream] = useState<{ mpdUrl: string; drmUrl: string; afroId: string } | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [token, setToken] = useState('');
@@ -85,6 +86,7 @@ export default function Player() {
   useEffect(() => {
     let cancelled = false;
     setChannel(null);
+    setResolvedAfroIdState(null);
     setAfroStream(null);
     setStreamError(null);
 
@@ -159,6 +161,7 @@ export default function Player() {
 
         if (resolvedChannel && !cancelled) {
           setChannel(resolvedChannel);
+          setResolvedAfroIdState(resolvedAfroId);
         }
 
         if (resolvedAfroId && !cancelled) {
@@ -286,7 +289,7 @@ export default function Player() {
                 </div>
               );
             }
-            const awaitingAfro = !hasAdminCustomStreamUrl(channel) && !afroStream;
+            const awaitingAfro = Boolean(resolvedAfroIdState) && !afroStream;
             if (awaitingAfro) {
               return (
                 <div className="w-full h-full flex items-center justify-center bg-black">

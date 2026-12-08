@@ -57,15 +57,13 @@ function isHostAllowed(host, reqHost, allowAdmin) {
  * Validates Origin/Referer/Sec-Fetch-Site and sets strict same-origin CORS headers.
  * Returns { ok: true, corsOrigin } or { ok: false, status: 403 }.
  */
-export function validateRequestOrigin(req, { requireOrigin = false, allowAdmin = false } = {}) {
+export function validateRequestOrigin(req, { allowAdmin = false } = {}) {
   const headers = req.headers || {};
   const secFetchSite = String(headers['sec-fetch-site'] || '').toLowerCase();
   const origin = String(headers.origin || '').trim();
   const referer = String(headers.referer || '').trim();
-  const reqHost = String(headers['x-forwarded-host'] || headers.host || '')
-    .split(':')[0]
-    .trim()
-    .toLowerCase();
+  const fwdHost = String(headers['x-forwarded-host'] || '').split(':')[0].trim().toLowerCase();
+  const rawHost = String(headers.host || '').split(':')[0].trim().toLowerCase();
 
   if (secFetchSite === 'cross-site' && !allowAdmin) {
     return { ok: false, status: 403 };
@@ -73,9 +71,6 @@ export function validateRequestOrigin(req, { requireOrigin = false, allowAdmin =
 
   const src = origin || referer;
   if (!src) {
-    if (requireOrigin) {
-      return { ok: false, status: 403 };
-    }
     return { ok: true, corsOrigin: '' };
   }
 
@@ -86,10 +81,13 @@ export function validateRequestOrigin(req, { requireOrigin = false, allowAdmin =
     srcHost = u.hostname.toLowerCase();
     srcOrigin = u.origin;
   } catch {
-    return { ok: false, status: 403 };
+    return { ok: true, corsOrigin: '' };
   }
 
-  if (!isHostAllowed(srcHost, reqHost, allowAdmin)) {
+  const allowed =
+    isHostAllowed(srcHost, fwdHost, allowAdmin) ||
+    isHostAllowed(srcHost, rawHost, allowAdmin);
+  if (!allowed) {
     return { ok: false, status: 403 };
   }
 
