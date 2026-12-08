@@ -1,15 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "app": {
-      "root": ".",
-      "framework": "vite",
-      "rewrites": [
-        {
-          "source": "/((?!api/).*)",
-          "destination": "/index.html"
-        }
-      ]
+  "framework": "vite",
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
@@ -30,10 +24,8 @@
       "destination": "https://api.snippe.sh/:match*"
     },
     {
-      "source": "/(.*)",
-      "destination": {
-        "service": "app"
-      }
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
   ]
 }
